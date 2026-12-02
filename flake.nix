@@ -11,13 +11,30 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       nodejs = pkgs.nodejs_24;
+      # Only the build inputs: docs, workflows and e2e changes must not change the artifact.
+      buildSource = pkgs.lib.fileset.toSource {
+        root = ./.;
+        fileset = pkgs.lib.fileset.unions [
+          ./package.json
+          ./package-lock.json
+          ./index.html
+          ./vite.config.ts
+          ./vitest.config.ts
+          ./tsconfig.json
+          ./tsconfig.app.json
+          ./tsconfig.node.json
+          ./public
+          ./src
+          ./scripts
+        ];
+      };
       site = pkgs.buildNpmPackage {
         pname = "solux";
         version = "0.1.0";
-        src = ./.;
+        src = buildSource;
 
         inherit nodejs;
-        npmDeps = pkgs.importNpmLock { npmRoot = ./.; };
+        npmDeps = pkgs.importNpmLock { npmRoot = buildSource; };
         npmConfigHook = pkgs.importNpmLock.npmConfigHook;
         npmFlags = [ "--ignore-scripts" ];
 
@@ -43,7 +60,7 @@
             nativeBuildInputs = [ nodejs ];
           }
           ''
-            node ${./.}/scripts/deploy.js --dry-run --dist ${site} --target "$TMPDIR/solux-target"
+            node ${./scripts/deploy.js} --dry-run --dist ${site} --target "$TMPDIR/solux-target"
             touch "$out"
           '';
 
