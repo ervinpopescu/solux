@@ -7,6 +7,22 @@ archive over SSH with a pinned host key, then verifies both the 204 health endpo
 the served hashed JavaScript bytes against the payload. Pull requests never run this
 workflow and never receive deployment secrets.
 
+## Ownership and rollout boundary
+
+Solux owns the application and its static artifacts, including the reviewed deployment
+path in `scripts/deploy.js`. The installed host Nginx is owned by the
+[`archnet-cfg` repository](https://github.com/ervinpopescu/archnet-cfg), which is the
+source of truth for host routes, security policy, and TLS. Solux deployment does not
+edit live `/etc/nginx` or reload host Nginx; `infra/nginx.conf` is only a standalone
+local HTTPS proxy for development.
+
+A required web-root, cache, service-worker, lifecycle, or routing change starts as an
+application proposal or handoff. Do not copy host Nginx configuration into this
+repository or create a second production config. Routing changes require archnet
+review and source rollout before the dependent Solux artifact is deployed. This is an
+ownership contract, not an access-control boundary: documentation cannot restrict an
+operator or agent with broader host privileges.
+
 ## Server boundary
 
 The receiver is installed outside the checkout at `/usr/local/libexec/`:

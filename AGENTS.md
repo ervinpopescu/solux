@@ -180,7 +180,11 @@ What not to test here:
 5. Add a row in `SolarInfo.tsx` in chronological order
 6. Add test coverage in `solar/calc.test.ts`
 
-## Deployment
+## Deployment and host ownership
+
+Solux owns the application source, static build artifacts, and the reviewed static deployment path in `scripts/deploy.js`. The [archnet-cfg repository](https://github.com/ervinpopescu/archnet-cfg) is the source of truth for the installed host Nginx: routes, security policy, and TLS. Solux deployment must not edit live `/etc/nginx` files or reload host Nginx; the local `infra/nginx.conf` is only a standalone development HTTPS proxy.
+
+When Solux needs a route, web-root, cache, service-worker, or other lifecycle change, document it as an application proposal and handoff. Do not add a second production Nginx configuration here. Have archnet review and roll out any required routing change before deploying the dependent app artifact. This documentation describes ownership; it does not constrain an operator or agent that already has broader host privileges.
 
 Deployment is handled by `scripts/deploy.js` (`just deploy` / `npm run deploy`):
 
