@@ -99,3 +99,20 @@ intentionally outside CD locking/run-id ordering and must be coordinated by the
 administrator. Do not delete old assets while active sessions may need them. The
 receiver/key/account/ACL changes can be restored from the private backup or removed
 after confirming no run is active; this does not alter Nginx.
+
+## Reproducible Nix artifact
+
+`flake.nix` defines a pinned, reproducible build of the static PWA (`packages.x86_64-linux.site`,
+also exposed as `default`) using Node 24 from `.nvmrc` and `package-lock.json` via `importNpmLock`.
+`checks.x86_64-linux.site` validates the built output with `scripts/deploy.js --dry-run`.
+
+The Nix package only builds and validates the static artifact — it does not deploy anything.
+The existing push-to-main CD workflow (`.github/workflows/cd.yml`) is unchanged and remains the
+sole production deployer until a later reviewed cutover handled by `archnet-cfg`.
+
+To build and inspect the artifact locally:
+
+```sh
+nix build .#site --no-link --print-out-paths
+nix flake check -L
+```

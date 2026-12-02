@@ -85,3 +85,16 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # Reproducible Nix build and output validation (runs independently of Node jobs).
+  nix:
+    name: Nix build & check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v27
+      - run: nix fmt -- --check flake.nix
+      - run: nix flake check -L
+      - run: nix build .#site --no-link
