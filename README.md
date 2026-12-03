@@ -86,7 +86,7 @@ npm run serve:ngrok
 
 ## Deployment
 
-Solux is deployed as a static web application to `/var/www/solux` (default). The deployment pipeline validates build completeness, preserves older hashed assets for active sessions, and atomically updates lifecycle entrypoints (`index.html`, `sw.js`, `manifest.webmanifest`).
+Solux is deployed as a static web application to `/var/www/solux` (default). The deployment pipeline validates build completeness, preserves older hashed assets for active sessions, and atomically updates lifecycle entrypoints (`index.html`, `sw.js`, `manifest.webmanifest`). Solux owns these application artifacts and their reviewed deployment path; the installed host Nginx routes, security policy, and TLS are owned by [`archnet-cfg`](https://github.com/ervinpopescu/archnet-cfg). See the [production deployment boundary](./docs/deployment.md#ownership-and-rollout-boundary) before proposing a routing or lifecycle change.
 
 ```sh
 # Build and deploy to /var/www/solux (default)
