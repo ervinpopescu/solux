@@ -8,6 +8,7 @@ coverage/
 package-lock.json
 *.tsbuildinfo
 .pi/
+src/timezone/tzData.ts
 
 # Markdown is hand-authored prose (docs, specs, READMEs) with deliberate
 # line wrapping. Let authors own its formatting rather than reflowing it.

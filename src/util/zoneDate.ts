@@ -1,24 +1,86 @@
-// Zone-aware date helpers.
+// Zone-aware date helpers built directly on Intl.DateTimeFormat.
 //
-// We deliberately wrap `date-fns-tz` here so the rest of the app doesn't
-// have to think about format strings or pick the right Intl locale.
+// Caching formatters per zone avoids repeated ICU locale/zone setup on every
+// render and keeps date-fns / date-fns-tz out of the critical bundle.
 
-import { formatInTimeZone } from 'date-fns-tz';
+const partsFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getPartsFormatter(zone: string): Intl.DateTimeFormat {
+  let fmt = partsFormatters.get(zone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    partsFormatters.set(zone, fmt);
+  }
+  return fmt;
+}
+
+type ZonedParts = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+};
+
+function getZonedParts(when: Date, zone: string): ZonedParts {
+  const parts = getPartsFormatter(zone).formatToParts(when);
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+  for (const p of parts) {
+    if (p.type === 'year') year = Number(p.value);
+    else if (p.type === 'month') month = Number(p.value);
+    else if (p.type === 'day') day = Number(p.value);
+    else if (p.type === 'hour') hour = Number(p.value) % 24;
+    else if (p.type === 'minute') minute = Number(p.value);
+    else if (p.type === 'second') second = Number(p.value);
+  }
+  return { year, month, day, hour, minute, second };
+}
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
 
 /**
  * Format an absolute instant as `yyyy-MM-dd` in a specific IANA zone.
- *
- * This is the only way to ask "what calendar date is it RIGHT NOW in Tokyo?"
- * without rolling your own offset math. We use it both for the date picker
- * presets and for the UI labels.
  */
 export function isoDateInZone(when: Date, zone: string): string {
-  return formatInTimeZone(when, zone, 'yyyy-MM-dd');
+  const p = getZonedParts(when, zone);
+  return `${String(p.year).padStart(4, '0')}-${pad2(p.month)}-${pad2(p.day)}`;
 }
 
 /** Hours:minutes in a zone, e.g. "05:42". */
 export function formatTimeInZone(when: Date, zone: string): string {
-  return formatInTimeZone(when, zone, 'HH:mm');
+  const p = getZonedParts(when, zone);
+  return `${pad2(p.hour)}:${pad2(p.minute)}`;
+}
+
+/** Minutes since midnight (0-1439) in `zone`. */
+export function minutesInZone(when: Date, zone: string): number {
+  const p = getZonedParts(when, zone);
+  return p.hour * 60 + p.minute;
+}
+
+/** UTC offset in milliseconds at `when` in `zone` (east of UTC is positive). */
+function offsetMsInZone(when: Date, zone: string): number {
+  const p = getZonedParts(when, zone);
+  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  const truncatedUtc = Math.floor(when.getTime() / 1000) * 1000;
+  return asUtc - truncatedUtc;
 }
 
 /**
@@ -27,8 +89,29 @@ export function formatTimeInZone(when: Date, zone: string): string {
  * "today" view is always within one offset, so the simple form is honest.
  */
 export function formatOffsetInZone(when: Date, zone: string): string {
-  // `xxx` emits the offset as `+HH:mm` / `-HH:mm`.
-  return `UTC${formatInTimeZone(when, zone, 'xxx')}`;
+  const totalMin = Math.round(offsetMsInZone(when, zone) / 60_000);
+  const sign = totalMin >= 0 ? '+' : '-';
+  const abs = Math.abs(totalMin);
+  const hh = Math.floor(abs / 60);
+  const mm = abs % 60;
+  return `UTC${sign}${pad2(hh)}:${pad2(mm)}`;
+}
+
+/**
+ * Convert a local civil date (`yyyy-MM-dd`) and wall-clock time in `zone` to
+ * its UTC `Date` instant.
+ */
+export function zonedTimeToUtc(isoDate: string, hour: number, minute: number, zone: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!m) return new Date(NaN);
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const targetUtcMs = Date.UTC(y, mo - 1, d, hour, minute, 0);
+  const off1 = offsetMsInZone(new Date(targetUtcMs), zone);
+  const guess = targetUtcMs - off1;
+  const off2 = offsetMsInZone(new Date(guess), zone);
+  return new Date(targetUtcMs - off2);
 }
 
 /**

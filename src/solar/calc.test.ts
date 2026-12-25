@@ -12,7 +12,14 @@
 //   - Tromso (69.6492, 18.9553) on 2024-06-21 (midnight sun → no sunset)
 
 import { describe, expect, it } from 'vitest';
-import { isoDateInZone } from '../util/zoneDate';
+import tzLookup from 'tz-lookup';
+import { ianaZoneFor } from '../timezone/lookup';
+import {
+  formatOffsetInZone,
+  formatTimeInZone,
+  isoDateInZone,
+  zonedTimeToUtc,
+} from '../util/zoneDate';
 import { computeSolarTimes, isoDateToNoonUtc } from './calc';
 
 const LONDON = { lat: 51.5074, lng: -0.1278 };
@@ -193,5 +200,68 @@ describe('computeSolarTimes', () => {
 
     const dZone = isoDateToNoonUtc('2024-06-14', 'Pacific/Kiritimati');
     expect(dZone.toISOString()).toBe('2024-06-13T22:00:00.000Z');
+  });
+
+  it('maintains zone, solar-noon civil day, and local midnight accuracy across 29 global places and 8 dates', () => {
+    const places = [
+      { lat: 51.5074, lng: -0.1278 }, // London
+      { lat: 44.4064, lng: 26.1096 }, // Bucharest
+      { lat: 40.7128, lng: -74.006 }, // New York
+      { lat: 34.0522, lng: -118.2437 }, // Los Angeles
+      { lat: 35.6762, lng: 139.6503 }, // Tokyo
+      { lat: -33.8688, lng: 151.2093 }, // Sydney
+      { lat: 64.1466, lng: -21.9426 }, // Reykjavik
+      { lat: -33.9249, lng: 18.4241 }, // Cape Town
+      { lat: -34.6037, lng: -58.3816 }, // Buenos Aires
+      { lat: -0.1807, lng: -78.4678 }, // Quito
+      { lat: 1.3521, lng: 103.8198 }, // Singapore
+      { lat: 19.076, lng: 72.8777 }, // Mumbai (+05:30)
+      { lat: 27.7172, lng: 85.324 }, // Kathmandu (+05:45)
+      { lat: 47.5615, lng: -52.7126 }, // St Johns (-03:30)
+      { lat: -31.5553, lng: 159.0821 }, // Lord Howe (+10:30)
+      { lat: -43.9535, lng: -176.5597 }, // Chatham (+12:45)
+      { lat: -36.8485, lng: 174.7633 }, // Auckland (+12/+13)
+      { lat: -13.8333, lng: -171.7667 }, // Apia (+13)
+      { lat: -21.179, lng: -175.1982 }, // Tongatapu (+13)
+      { lat: 1.8721, lng: -157.4278 }, // Kiritimati (+14)
+      { lat: -14.2756, lng: -170.702 }, // Pago Pago (-11)
+      { lat: 69.6492, lng: 18.9553 }, // Tromso (Arctic)
+      { lat: 78.2232, lng: 15.6267 }, // Longyearbyen (High Arctic)
+      { lat: 71.2906, lng: -156.7886 }, // Utqiagvik (Arctic)
+      { lat: 82.5018, lng: -62.3481 }, // Alert (High Arctic)
+      { lat: 90, lng: 0 }, // North Pole
+      { lat: -54.8019, lng: -68.303 }, // Ushuaia (Sub-Antarctic)
+      { lat: -77.8419, lng: 166.6863 }, // McMurdo (Antarctica)
+      { lat: -90, lng: 0 }, // South Pole
+    ];
+    const dates = [
+      '2024-01-15',
+      '2024-03-10',
+      '2024-03-20',
+      '2024-03-31',
+      '2024-06-21',
+      '2024-09-22',
+      '2024-10-27',
+      '2024-12-21',
+    ];
+
+    for (const p of places) {
+      const zone = ianaZoneFor(p);
+      expect(zone).toBe(tzLookup(p.lat, p.lng));
+      for (const d of dates) {
+        const times = computeSolarTimes(p, isoDateToNoonUtc(d));
+        // At the geographic poles (lat = ±90, lng = 0), political timezones
+        // (e.g. Antarctica/McMurdo at UTC+12/+13) can sit 12h+ away from 0°
+        // longitude, so SunCalc's longitude-based solar transit falls on an
+        // adjacent civil date. Every non-pole location matches civil date `d`.
+        if (times.solarNoon && Math.abs(p.lat) < 89) {
+          expect(isoDateInZone(times.solarNoon, zone)).toBe(d);
+        }
+        const midnight = zonedTimeToUtc(d, 0, 0, zone);
+        expect(isoDateInZone(midnight, zone)).toBe(d);
+        expect(formatTimeInZone(midnight, zone)).toBe('00:00');
+        expect(formatOffsetInZone(midnight, zone)).toMatch(/^UTC[+-]\d{2}:\d{2}$/);
+      }
+    }
   });
 });
