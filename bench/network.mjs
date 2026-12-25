@@ -44,24 +44,61 @@ export async function startSlowProxy(targetPort, profile = SLOW_4G) {
     // round trip, so the first client bytes wait for that time.
     const established = performance.now() + profile.rttMs;
 
+    let upChain = Promise.resolve();
     client.on('data', (chunk) => {
       state.up += chunk.length;
-      const wait = Math.max(0, established - performance.now()) + up.send(chunk.length) + oneWay;
-      setTimeout(() => origin.writable && origin.write(chunk), wait);
+      const deliverAt =
+        performance.now() +
+        Math.max(0, established - performance.now()) +
+        up.send(chunk.length) +
+        oneWay;
+      upChain = upChain.then(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(
+              () => {
+                if (origin.writable) origin.write(chunk);
+                resolve();
+              },
+              Math.max(0, deliverAt - performance.now()),
+            ),
+          ),
+      );
     });
 
     let window = INITIAL_WINDOW;
     let inFlight = 0;
+    let pendingWrites = 0;
+    let originEnded = false;
     const queue = [];
+    const maybeEndClient = () => {
+      if (originEnded && queue.length === 0 && pendingWrites === 0 && !client.destroyed) {
+        client.end();
+      }
+    };
+    let downChain = Promise.resolve();
     const pump = () => {
       while (queue.length > 0 && inFlight < window) {
         const packet = queue.shift();
         inFlight += packet.length;
+        pendingWrites++;
         const wait = down.send(packet.length) + oneWay;
-        setTimeout(() => {
-          state.down += packet.length;
-          if (client.writable) client.write(packet);
-        }, wait);
+        const deliverAt = performance.now() + wait;
+        downChain = downChain.then(
+          () =>
+            new Promise((resolve) =>
+              setTimeout(
+                () => {
+                  state.down += packet.length;
+                  if (client.writable) client.write(packet);
+                  pendingWrites--;
+                  maybeEndClient();
+                  resolve();
+                },
+                Math.max(0, deliverAt - performance.now()),
+              ),
+            ),
+        );
         setTimeout(() => {
           inFlight -= packet.length;
           window += packet.length; // slow start, no loss
@@ -75,6 +112,10 @@ export async function startSlowProxy(targetPort, profile = SLOW_4G) {
       for (let i = 0; i < chunk.length; i += MSS) queue.push(chunk.subarray(i, i + MSS));
       pump();
     });
+    origin.on('end', () => {
+      originEnded = true;
+      maybeEndClient();
+    });
 
     const close = () => {
       client.destroy();
@@ -82,7 +123,8 @@ export async function startSlowProxy(targetPort, profile = SLOW_4G) {
       sockets.delete(client);
       sockets.delete(origin);
     };
-    for (const s of [client, origin]) s.on('close', close).on('error', close);
+    client.on('close', close).on('error', close);
+    origin.on('error', close);
   });
 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

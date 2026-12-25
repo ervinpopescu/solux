@@ -8,6 +8,7 @@
 //   warm   The installed app opens again, with no network.
 //   tap    Taps on new places after the app is idle, online and with no network.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
@@ -23,13 +24,13 @@ const RUNS = Number(option('runs', 5));
 const CPU = Number(option('cpu', 6));
 const OUT = option('json', null);
 const ONLY = option('only', 'saved,first,warm,tap').split(',');
-const SHOT = option('screenshots', null);
-// A phone draws the map with a GPU. Use the GPU of this machine when it has one;
-// `--gl software` is for machines without one and makes map frames much slower.
+// Default to SwiftShader software WebGL because headless Chromium's gl-egl
+// path can stall requestAnimationFrame on MapLibre's WebGL2 context. Pass
+// `--gl hardware` to test with host EGL.
 const GL =
-  option('gl', 'hardware') === 'software'
-    ? ['--use-gl=angle', '--enable-unsafe-swiftshader']
-    : ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'];
+  option('gl', 'software') === 'hardware'
+    ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist']
+    : ['--use-gl=angle', '--enable-unsafe-swiftshader'];
 const BUILDS = args.map((arg) => arg.split('='));
 if (BUILDS.length === 0) throw new Error('Give one or more builds as name=path');
 
@@ -43,7 +44,13 @@ fs.mkdirSync(TMP, { recursive: true });
 // Runs in the page before any app code. It records the first frame that shows a
 // clock time for "Sunrise", and every long task.
 function instrument() {
-  const bench = (window.__bench = { longTasks: [], answer: null, adjusted: null, rows: null, inDom: null });
+  const bench = (window.__bench = {
+    longTasks: [],
+    answer: null,
+    adjusted: null,
+    rows: null,
+    inDom: null,
+  });
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) bench.longTasks.push([e.startTime, e.duration]);
   }).observe({ type: 'longtask', buffered: true });
@@ -92,6 +99,11 @@ async function open(build, { prefs, workers = false }) {
   const hosts = ['solux.test', 'tiles.openfreemap.org', 'overpass-api.de'];
   const rules = hosts.map((h) => `MAP ${h}:443 127.0.0.1:${proxy.port}`);
   const profile = fs.mkdtempSync(path.join(TMP, 'profile-'));
+  const cert = new crypto.X509Certificate(fs.readFileSync(path.join(TMP, 'bench.crt')));
+  const spki = crypto
+    .createHash('sha256')
+    .update(cert.publicKey.export({ type: 'spki', format: 'der' }))
+    .digest('base64');
   const context = await chromium.launchPersistentContext(profile, {
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
@@ -105,6 +117,7 @@ async function open(build, { prefs, workers = false }) {
     args: [
       ...GL,
       '--ignore-certificate-errors',
+      `--ignore-certificate-errors-spki-list=${spki}`,
       '--disable-features=OptimizationHints,MediaRouter,AutofillServerCommunication',
       '--disable-component-update',
       `--host-resolver-rules=${rules.join(',')},MAP * ~NOTFOUND`,
@@ -112,12 +125,15 @@ async function open(build, { prefs, workers = false }) {
   });
   await context.addInitScript(instrument);
   if (prefs) {
-    await context.addInitScript((value) => {
-      if (!localStorage.getItem('solux:prefs:v1')) {
-        localStorage.setItem('solux:prefs:v1', JSON.stringify(value.prefs));
-        for (const [k, v] of Object.entries(value.extra)) localStorage.setItem(k, v);
-      }
-    }, { prefs, extra: globalThis.extraStorage ?? {} });
+    await context.addInitScript(
+      (value) => {
+        if (!localStorage.getItem('solux:prefs:v1')) {
+          localStorage.setItem('solux:prefs:v1', JSON.stringify(value.prefs));
+          for (const [k, v] of Object.entries(value.extra)) localStorage.setItem(k, v);
+        }
+      },
+      { prefs, extra: globalThis.extraStorage ?? {} },
+    );
   }
   const page = context.pages()[0] ?? (await context.newPage());
   const errors = [];
@@ -185,15 +201,12 @@ async function untilMapAnswers(page) {
 }
 
 const scenarios = {
-  async saved(build, name, run) {
+  async saved(build) {
     const app = await open(build, { prefs: PREFS });
     try {
       await app.throttle(CPU);
       await app.page.goto(URL_, { waitUntil: 'commit' });
       await until(app.page, () => window.__bench.answer);
-      if (SHOT && run === 0) {
-        await app.page.screenshot({ path: path.join(SHOT, `${name}-first-answer.png`) });
-      }
       const answer = await app.page.evaluate(() => window.__bench.answer);
       const before = await loadedBefore(app.page, answer);
       await until(app.page, () => window.__bench.adjusted);
@@ -247,7 +260,7 @@ const scenarios = {
     const app = await open(build, { prefs: PREFS, workers: true });
     try {
       await app.page.goto(URL_, { waitUntil: 'commit' });
-      await app.page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+      await until(app.page, () => navigator.serviceWorker.controller !== null);
       await until(app.page, () => window.__bench.adjusted);
       await app.page.waitForTimeout(500);
       app.proxy.setOffline(true);
