@@ -27,13 +27,13 @@ A map-driven golden hour calculator for photographers. Click anywhere on the map
 
 | Concern | Library |
 | --- | --- |
-| Build | Vite 5 + TypeScript + Vite PWA |
-| UI | React 18 |
+| Build | Vite + TypeScript + Vite PWA |
+| UI | React API on Preact (`preact/compat`) |
 | Map | MapLibre GL JS + OpenFreeMap (vector tiles, no API key) |
-| 3D / sun arc | Three.js (custom WebGL layer inside MapLibre) |
+| 3D / sun arc | Custom WebGL layer inside MapLibre |
 | Solar math | SunCalc (NOAA algorithm) |
 | Timezone | tz-lookup (offline) |
-| Date formatting | date-fns + date-fns-tz |
+| Date formatting | Intl.DateTimeFormat |
 | Building data | OpenStreetMap via Overpass API |
 | Tests | Vitest + React Testing Library |
 

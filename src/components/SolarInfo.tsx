@@ -24,7 +24,7 @@ import type { LatLng, SolarTimes, TimeWindow } from '../types';
 import { browserZone, formatOffsetInZone, formatTimeInZone } from '../util/zoneDate';
 import { isoDateToNoonUtc } from '../solar/calc';
 import { UTC_FALLBACK } from '../timezone/lookup';
-import { tallestObstruction } from '../buildings/horizon';
+import { tallestObstruction } from '../buildings/tallest';
 import type { HorizonState } from '../hooks/useHorizon';
 import styles from './SolarInfo.module.css';
 
@@ -109,6 +109,7 @@ type RowMeta = {
   missing?: boolean;
   adjusted?: boolean;
   blocked?: boolean;
+  deltaLabel?: string;
   geomDisplay?: string; // for tooltip
 };
 
@@ -156,12 +157,18 @@ export default function SolarInfo({
     dot: RowMeta['dot'],
   ): RowMeta {
     const picked = pickInstant(geom, eff);
+    let deltaLabel: string | undefined;
+    if (picked.adjusted && !picked.blocked && geom && picked.value) {
+      const diffMin = Math.round((picked.value.getTime() - geom.getTime()) / 60_000);
+      if (diffMin !== 0) deltaLabel = `${diffMin > 0 ? '+' : ''}${diffMin}m`;
+    }
     return {
       label,
       value: picked.blocked ? 'blocked' : fmtTime(picked.value, zone),
       dot,
       adjusted: picked.adjusted,
       blocked: picked.blocked,
+      deltaLabel,
       geomDisplay: picked.adjusted ? fmtTime(geom, zone) : undefined,
     };
   }
@@ -351,6 +358,7 @@ function PhaseRow({ item, hoverTitle }: PhaseRowProps) {
       onClick={() => setOpen((v) => !v)}
     >
       {item.value}
+      {item.deltaLabel && <span className={styles.deltaBadge}>{item.deltaLabel}</span>}
     </button>
   ) : (
     <span className={valueClass} title={tooltip}>

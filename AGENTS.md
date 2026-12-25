@@ -4,8 +4,8 @@
 
 Solux is a pure-frontend Progressive Web App (Vite + React 18 + TypeScript) that calculates
 solar phase times for any location on an interactive map. MapLibre GL JS
-renders the vector-tile map with 3D buildings; Three.js provides a custom
-WebGL layer for the 3D sun path arc. No backend, no accounts, no build-time
+renders the vector-tile map with 3D buildings; a custom WebGL
+layer draws the 3D sun path arc. No backend, no accounts, no build-time
 secrets.
 
 ## Commands
@@ -47,7 +47,7 @@ src/
   solar/calc.ts         pure SunCalc wrapper → SolarTimes; no React, no I/O
   timezone/lookup.ts    tz-lookup wrapper → IANA zone string
   storage/prefs.ts      typed localStorage adapter
-  util/zoneDate.ts      date-fns-tz helpers (isoDateInZone, formatTimeInZone, …)
+  util/zoneDate.ts      Intl.DateTimeFormat helpers (isoDateInZone, formatTimeInZone, …)
   buildings/
     overpass.ts         Overpass QL fetch → Obstruction[]
     geo.ts              haversine distance + bearing
@@ -75,7 +75,7 @@ src/
     remoteShadowObstructions.ts Overpass obstruction shadow caster conversion
     tileShadowRefresh.ts Camera move and tile load refresh gate
     layers/
-      sunPathLayer.ts   Three.js CustomLayerInterface: arc tube + sphere
+      sunPathLayer.ts   WebGL CustomLayerInterface: arc tube + sphere
       shadowLayer.ts    WebGL CustomLayerInterface: stencil ground shadows
   components/
     Controls.tsx        date picker + presets + view-mode selector
@@ -138,7 +138,7 @@ building obstruction. `effectiveTimes` is still used in `SolarInfo` for the
 adjusted clock times panel.
 
 **MapLibre coordinate transform**
-Three.js objects are placed in Y-up space (X=east, Y=altitude, Z=south).
+Arc vertices are placed in Y-up space (X=east, Y=altitude, Z=south).
 The model matrix applied in `render()` — `rotateX(PI/2)` then
 `scale(s, -s, s)` — converts this to MapLibre's mercator space. The scale
 factor `s = MercatorCoordinate.meterInMercatorCoordinateUnits()` converts

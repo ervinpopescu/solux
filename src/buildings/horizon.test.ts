@@ -3,12 +3,8 @@
 // expected obstruction angles are simple enough to verify analytically.
 
 import { describe, expect, it } from 'vitest';
-import {
-  buildHorizonProfile,
-  obstructionAt,
-  obstructionAtSunAzimuth,
-  tallestObstruction,
-} from './horizon';
+import { buildHorizonProfile, obstructionAt, obstructionAtSunAzimuth } from './horizon';
+import { tallestObstruction } from './tallest';
 import type { Obstruction, LatLng } from '../types';
 
 const PIN: LatLng = { lat: 51.5, lng: 0.0 };

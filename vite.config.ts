@@ -1,11 +1,48 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/**
+ * Inline the small entry stylesheet into index.html (allowed by production CSP
+ * `style-src 'self' 'unsafe-inline'`) so the first paint never waits on a
+ * separate render-blocking CSS round-trip. Lazy chunk CSS (e.g. MapLibre) stays
+ * in assets/ as normal.
+ */
+function inlineEntryCss(): Plugin {
+  return {
+    name: 'solux-inline-entry-css',
+    enforce: 'post',
+    apply: 'build',
+    transformIndexHtml(html, ctx) {
+      if (!ctx.bundle) return html;
+      return html.replace(
+        /<link rel="stylesheet" crossorigin href="\/solux\/(assets\/index-[^"]+\.css)">/g,
+        (tag, fileName: string) => {
+          const asset = ctx.bundle?.[fileName];
+          if (!asset || asset.type !== 'asset' || typeof asset.source !== 'string') return tag;
+          delete ctx.bundle?.[fileName];
+          return `<style>${asset.source}</style>`;
+        },
+      );
+    },
+  };
+}
+
 export default defineConfig({
   base: '/solux/',
+  resolve: {
+    alias: [
+      { find: 'react-dom/client', replacement: 'preact/compat/client' },
+      { find: 'react-dom/test-utils', replacement: 'preact/test-utils' },
+      { find: 'react-dom', replacement: 'preact/compat' },
+      { find: 'react/jsx-runtime', replacement: 'preact/jsx-runtime' },
+      { find: 'react/jsx-dev-runtime', replacement: 'preact/jsx-dev-runtime' },
+      { find: 'react', replacement: 'preact/compat' },
+    ],
+  },
   plugins: [
     react(),
+    inlineEntryCss(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
