@@ -21,6 +21,7 @@ import {
   SUN_PATH_LAYER_ID,
 } from './layers/sunPathLayer';
 import { createShadowLayer, type ShadowLayerHandle, SHADOW_LAYER_ID } from './layers/shadowLayer';
+import { startPinFraming, type PinFraming } from './pinFraming';
 import type { ShadowBuilding } from './shadowGeometry';
 import { prepareRemoteShadowCasters } from './remoteShadowObstructions';
 import { selectShadowCasters, type ShadowCaster } from './shadowRenderBudget';
@@ -151,7 +152,9 @@ export default function MapLibreView({
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
   const onPinRef = useRef(onPin);
+  const pinRef = useRef(pin);
   const insetRef = useRef(inset);
+  const framingRef = useRef<PinFraming | null>(null);
   const atRef = useRef(at);
   const sunPathRef = useRef<SunPathLayerHandle | null>(null);
   const shadowRef = useRef<ShadowLayerHandle | null>(null);
@@ -211,6 +214,7 @@ export default function MapLibreView({
   // latest prop without being in the init useEffect's dependency array.
   useEffect(() => {
     onPinRef.current = onPin;
+    pinRef.current = pin;
     insetRef.current = inset;
     atRef.current = at;
   });
@@ -228,6 +232,11 @@ export default function MapLibreView({
       attributionControl: { compact: false },
     });
     mapRef.current = map;
+    const framing = startPinFraming(map, () => ({
+      pin: pinRef.current,
+      inset: insetRef.current,
+    }));
+    framingRef.current = framing;
 
     // Zoom +/- buttons (no compass — compass is a separate control below).
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
@@ -268,6 +277,7 @@ export default function MapLibreView({
     });
 
     return () => {
+      framing.stop();
       if (sunPathRef.current && mapRef.current?.getLayer(SUN_PATH_LAYER_ID)) {
         mapRef.current?.removeLayer(SUN_PATH_LAYER_ID);
       }
@@ -369,21 +379,8 @@ export default function MapLibreView({
     badge.className = `${styles.exposureBadge} ${styles[variant]}`;
   }, [exposure]);
 
-  // ── Keep the pin in the middle of the uncovered part ────────────────────
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const apply = () => map.easeTo({ padding: inset, duration: 200 });
-    // A new camera move would stop a flight to a pin, so wait for its end.
-    if (!map.isMoving()) {
-      apply();
-      return;
-    }
-    map.once('moveend', apply);
-    return () => {
-      map.off('moveend', apply);
-    };
-  }, [inset]);
+  // ── Keep the pin in the part that the panels do not cover ───────────────
+  useEffect(() => framingRef.current?.update(), [inset]);
 
   // ── Building shadows: add/remove the layer when the pin changes ───────────
   //

@@ -158,3 +158,68 @@ test('the open sheet scrolls as one, so a small phone has room for the phases', 
   await expect(page.getByRole('button', { name: /^Go to Sunset/ })).toBeInViewport();
   await expect(last).toBeInViewport();
 });
+
+test.describe('when the visible part of the map changes', () => {
+  const settle = async (page: Page) => {
+    let last = '';
+    await expect
+      .poll(
+        async () => {
+          const now = JSON.stringify(await page.getByTestId('map-pin').boundingBox());
+          const settled = now === last;
+          last = now;
+          return settled;
+        },
+        { intervals: [400] },
+      )
+      .toBe(true);
+  };
+  const drag = async (page: Page, dx: number) => {
+    await page.mouse.move(580, 195);
+    await page.mouse.down();
+    await page.mouse.move(580 + dx, 195, { steps: 8 });
+    // Hold still, so the map does not glide on.
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    await settle(page);
+  };
+  /** Opens a phone on its side and drags the map by `dx`. */
+  const start = async (page: Page, dx: number) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/');
+    await expect(parts(page).pin).toBeVisible();
+    await settle(page);
+    await drag(page, dx);
+  };
+  const pinX = async (page: Page) => {
+    const b = await box(parts(page).pin);
+    return b.x + b.width / 2;
+  };
+
+  test('a visible pin stays visible', async ({ page }) => {
+    await start(page, 220);
+    expect(await pinX(page)).toBeGreaterThan(780);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await settle(page);
+    const pin = await box(parts(page).pin);
+    expect(pin.x).toBeGreaterThanOrEqual(0);
+    expect(pin.x + pin.width).toBeLessThanOrEqual(390);
+    expect(pin.y + pin.height).toBeLessThanOrEqual((await box(parts(page).panel)).y);
+  });
+
+  test('a pin that stays in view is not moved to the center', async ({ page }) => {
+    await start(page, 80);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await settle(page);
+    expect(await pinX(page)).toBeGreaterThan(390 / 2 + 40);
+  });
+
+  test('a pin that the user moved out of view stays out of view', async ({ page }) => {
+    await start(page, 200);
+    await drag(page, 200);
+    expect(await pinX(page)).toBeGreaterThan(844);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await settle(page);
+    expect(await pinX(page)).toBeGreaterThan(390);
+  });
+});
