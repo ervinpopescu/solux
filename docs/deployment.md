@@ -48,9 +48,9 @@ Deploy the header change **before** the Solux artifact that needs it.
 - `scripts/deploy.js` stays active for standalone/local target deploys (`npm run deploy` /
   `just deploy`) and for artifact validation (`npm run deploy:check` / `just deploy-check`
   and `validateDist`, which `flake.nix` runs inside `checks.x86_64-linux.site`).
-- `scripts/receive-deploy.js` remains in the repository only for historical reference and
-  manual fallback; `/usr/local/libexec/receive-deploy.js` on `aslan` can be retired after
-  the `archnet-cfg` cutover is adopted.
+- `scripts/receive-deploy.js` has been removed from the repository;
+  `/usr/local/libexec/receive-deploy.js` on `aslan` can be retired after the
+  `archnet-cfg` cutover is adopted.
 
 ## Post-merge host cleanup on `aslan` (operator steps)
 
