@@ -8,6 +8,12 @@ export type Tone = 'night' | 'blue' | 'golden' | 'soft' | 'day';
 /** Minutes of the local day, `fromMin` included and `toMin` not included. */
 export type DayBand = { fromMin: number; toMin: number; tone: Tone };
 
+/**
+ * A selected minute means its last instant, in all views. The phase list shows
+ * whole minutes, so a phase that is listed at 16:41 has started at 16:41.
+ */
+export const MINUTE_END_MS = 59_999;
+
 const DAY_MIN = 1440;
 const STEP_MIN = 10;
 
@@ -33,12 +39,11 @@ export function dayBands(pin: LatLng, date: string, zone: string): DayBand[] {
   const linear = instantAtMinute(date, DAY_MIN - 1, zone).getTime() - start;
   const clockChanges = linear !== (DAY_MIN - 1) * 60_000;
 
-  // The end of the minute: a phase that is listed at 16:41 starts in that minute.
   const tone = (minute: number): Tone => {
     const minuteStart = clockChanges
       ? instantAtMinute(date, minute, zone).getTime()
       : start + minute * 60_000;
-    return toneAt(pin, new Date(minuteStart + 59_999));
+    return toneAt(pin, new Date(minuteStart + MINUTE_END_MS));
   };
 
   const bands: DayBand[] = [{ fromMin: 0, toMin: DAY_MIN, tone: tone(0) }];

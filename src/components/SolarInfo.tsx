@@ -180,21 +180,17 @@ export default function SolarInfo({
   const fallback = zone === UTC_FALLBACK;
 
   const shown = effective ?? times;
-  // Times are shown in whole minutes. Read the light at the end of the selected
-  // minute, so a phase that is listed at 16:41 has started at 16:41.
-  const minuteEnd = at && new Date(at.getTime() + 59_999);
-  const status = minuteEnd ? phaseStatus([shown], minuteEnd) : null;
+  const status = at && phaseStatus([shown], at);
   const sentence =
-    at && minuteEnd
-      ? phaseSentence({
-          shown,
-          geometric: times,
-          nearby,
-          light: toneAt(latLng, minuteEnd),
-          at: minuteEnd,
-          prefix: isNow ? 'Now' : `At ${formatTimeInZone(at, zone)}`,
-        })
-      : '';
+    at &&
+    phaseSentence({
+      shown,
+      geometric: times,
+      nearby,
+      light: toneAt(latLng, at),
+      at,
+      prefix: isNow ? 'Now' : `At ${formatTimeInZone(at, zone)}`,
+    });
 
   function rowState(key: keyof SolarTimes): RowMeta['state'] {
     if (status?.current === key) return 'current';

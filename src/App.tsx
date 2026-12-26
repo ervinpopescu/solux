@@ -23,7 +23,7 @@ import { useSolarData } from './hooks/useSolarData';
 import { useTimezone } from './hooks/useTimezone';
 import { useLiveTimeSelection } from './hooks/useLiveTimeSelection';
 import { useTimeOfDayReading } from './hooks/useTimeOfDay';
-import { dayBands } from './solar/dayPhases';
+import { dayBands, MINUTE_END_MS } from './solar/dayPhases';
 import {
   browserZone,
   formatTimeInZone,
@@ -182,13 +182,16 @@ export default function App() {
     () => shownMinute(effectiveDate, time.minutes, activeZone),
     [effectiveDate, time.minutes, activeZone],
   );
-  // The one instant that all views use. The present time is exact, because a
-  // clock time occurs two times on the day when clocks go back.
+  // The one instant that all views use. The present minute comes from the clock
+  // and not from the clock time, which occurs two times when clocks go back.
   const nowKey = isNow ? minuteKey : null;
   const at = useMemo(() => {
     if (!pin) return null;
-    if (nowKey !== null) return new Date(nowKey * 60_000);
-    return instantAtMinute(effectiveDate, timeMinutes, zone);
+    const minuteStart =
+      nowKey !== null
+        ? nowKey * 60_000
+        : instantAtMinute(effectiveDate, timeMinutes, zone).getTime();
+    return new Date(minuteStart + MINUTE_END_MS);
   }, [pin, nowKey, effectiveDate, timeMinutes, zone]);
 
   const bands = useMemo(
