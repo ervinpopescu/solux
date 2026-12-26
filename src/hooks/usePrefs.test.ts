@@ -12,11 +12,17 @@ describe('usePrefs', () => {
   });
 
   it('lazily initialises from persisted preferences', () => {
-    savePrefs({ pin: { lat: 48.8566, lng: 2.3522 }, date: '2024-06-21', displayMode: 'panel' });
+    savePrefs({ pin: { lat: 48.8566, lng: 2.3522 }, date: '2099-06-21', displayMode: 'panel' });
     const { result } = renderHook(() => usePrefs());
     expect(result.current.prefs.pin).toEqual({ lat: 48.8566, lng: 2.3522 });
-    expect(result.current.prefs.date).toBe('2024-06-21');
+    expect(result.current.prefs.date).toBe('2099-06-21');
     expect(result.current.prefs.displayMode).toBe('panel');
+  });
+
+  it('drops a stored date that is in the past', () => {
+    savePrefs({ ...DEFAULT_PREFS, date: '2024-06-21' });
+    const { result } = renderHook(() => usePrefs());
+    expect(result.current.prefs.date).toBe('');
   });
 
   it('setPin updates state and persists', () => {

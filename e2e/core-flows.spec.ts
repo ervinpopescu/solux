@@ -77,3 +77,30 @@ test('exposure badge reflects the computed sun/shadow state', async ({ page }) =
   await setRange(slider, 720);
   await expect(badge).toHaveText('☀ In sun');
 });
+
+test('selected time stays after a minute passes', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-06-20T08:30:00Z') });
+  await page.goto('/');
+  const slider = page.getByRole('slider');
+  const label = page.getByTestId('time-label');
+
+  await setRange(slider, 720);
+  await page.clock.runFor(120_000);
+  await expect(label).toHaveText('12:00');
+
+  await page.getByRole('button', { name: 'Now', exact: true }).click();
+  await expect(label).not.toHaveText('12:00');
+  await expect(page.getByRole('button', { name: 'Now', exact: true })).toHaveCount(0);
+});
+
+test('a date is stored only when the user selects one', async ({ page }) => {
+  const storedDate = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('solux:prefs:v1') ?? '{}').date);
+
+  await expect.poll(storedDate).toBe('');
+  await expect(page.getByLabel('Date')).not.toHaveValue('');
+  await page.getByRole('button', { name: /Tomorrow/ }).click();
+  await expect.poll(storedDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await page.getByRole('button', { name: /Today/ }).click();
+  await expect.poll(storedDate).toBe('');
+});

@@ -74,6 +74,15 @@ export function loadPrefs(): Prefs {
   }
 }
 
+/**
+ * A stored date before today is an old plan, so the next visit starts at today
+ * again. `todayAtPin` is ISO `yyyy-mm-dd`, which sorts as text.
+ */
+export function dropPastDate(prefs: Prefs, todayAtPin: string): Prefs {
+  const keep = /^\d{4}-\d{2}-\d{2}$/.test(prefs.date) && prefs.date >= todayAtPin;
+  return keep ? prefs : { ...prefs, date: '' };
+}
+
 export function savePrefs(prefs: Prefs): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));

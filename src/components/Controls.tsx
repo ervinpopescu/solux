@@ -13,7 +13,6 @@
 // still gets the correct *Tokyo* date when they hit "Today". The pinned-zone
 // is passed in so we can compute that.
 
-import { useMemo } from 'react';
 import { DISPLAY_MODES, type DisplayMode } from '../types';
 import styles from './Controls.module.css';
 import { isoDateInZone } from '../util/zoneDate';
@@ -36,8 +35,10 @@ type ControlsProps = {
   timeMinutes: number;
   /** Called when the user drags the slider. */
   onTimeMinutesChange: (minutes: number) => void;
-  /** Current time in the pin's zone. Used to show the live indicator dot. */
-  liveMinutes: number;
+  /** True while the shown time follows the clock. */
+  isLive: boolean;
+  /** Return to the current time. */
+  onNow: () => void;
 };
 
 function minutesToLabel(minutes: number): string {
@@ -57,32 +58,25 @@ export default function Controls({
   hideDisplayMode,
   timeMinutes,
   onTimeMinutesChange,
-  liveMinutes,
+  isLive,
+  onNow,
 }: ControlsProps) {
-  // Recomputed on every render so a long-running tab doesn't get stuck on
-  // yesterday's "today" after midnight. Stable function refs aren't worth
-  // optimizing here — the cost is microscopic.
-  const presets = useMemo(() => {
-    const today = isoDateInZone(new Date(), pinZone);
-    const tomorrowSrc = new Date();
-    tomorrowSrc.setUTCDate(tomorrowSrc.getUTCDate() + 1);
-    const tomorrow = isoDateInZone(tomorrowSrc, pinZone);
-    const weekSrc = new Date();
-    weekSrc.setUTCDate(weekSrc.getUTCDate() + 7);
-    const inAWeek = isoDateInZone(weekSrc, pinZone);
+  // Computed on every render so a tab that stays open past midnight does not
+  // keep yesterday's "today".
+  const inDays = (days: number) => {
+    const when = new Date();
+    when.setUTCDate(when.getUTCDate() + days);
+    return isoDateInZone(when, pinZone);
+  };
 
-    // Short variants are used on narrow viewports via CSS — we render both
-    // forms in a <span> so the wider one can be hidden via a media query.
-    //
-    // `dropOnNarrow` marks presets that are hidden on very small phones
-    // (≤ 420 px) where the bar can't comfortably fit them all. The first
-    // two cover ≈95% of use; "+7 days" can be reached via the date input.
-    return [
-      { label: 'Today', short: 'Today', value: today, dropOnNarrow: false },
-      { label: 'Tomorrow', short: 'Tmrw', value: tomorrow, dropOnNarrow: false },
-      { label: '+7 days', short: '+7d', value: inAWeek, dropOnNarrow: true },
-    ];
-  }, [pinZone]);
+  // Short labels are for narrow screens; CSS shows one of the two. "+7 days"
+  // is hidden on very small phones, where the date input covers it. "Today"
+  // stores no date, so it is still today on the next visit.
+  const presets = [
+    { label: 'Today', short: 'Today', value: inDays(0), stored: '', dropOnNarrow: false },
+    { label: 'Tomorrow', short: 'Tmrw', value: inDays(1), stored: inDays(1), dropOnNarrow: false },
+    { label: '+7 days', short: '+7d', value: inDays(7), stored: inDays(7), dropOnNarrow: true },
+  ];
 
   return (
     <div className={styles.bar} role="toolbar" aria-label="Solux controls">
@@ -106,7 +100,7 @@ export default function Controls({
             type="button"
             className={`${styles.preset} ${p.dropOnNarrow ? styles.presetWide : ''}`}
             aria-pressed={date === p.value}
-            onClick={() => onDateChange(p.value)}
+            onClick={() => onDateChange(p.stored)}
             title={`${p.label} (${p.value}) in ${pinZone}`}
           >
             <span className={styles.presetLabel}>{p.label}</span>
@@ -119,11 +113,7 @@ export default function Controls({
         <label className={styles.label} htmlFor="solux-time">
           Time
         </label>
-        <span
-          className={styles.liveDot}
-          title={Math.abs(timeMinutes - liveMinutes) <= 1 ? 'Live' : 'Manual'}
-          data-live={Math.abs(timeMinutes - liveMinutes) <= 1}
-        />
+        <span className={styles.liveDot} title={isLive ? 'Live' : 'Manual'} data-live={isLive} />
         <input
           id="solux-time"
           type="range"
@@ -138,6 +128,11 @@ export default function Controls({
         <span className={styles.timeLabel} data-testid="time-label">
           {minutesToLabel(timeMinutes)}
         </span>
+        {!isLive && (
+          <button type="button" className={styles.preset} onClick={onNow}>
+            Now
+          </button>
+        )}
       </div>
 
       {!hideDisplayMode && (

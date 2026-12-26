@@ -10,7 +10,7 @@
 // Neither MapLibre GL nor Overpass/horizon code is loaded before the first
 // geometric sun times paint.
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Controls from './components/Controls';
 import SearchBox from './components/SearchBox';
 import SolarInfo from './components/SolarInfo';
@@ -97,21 +97,20 @@ export default function App() {
 
   const zone = useTimezone(pin);
 
-  // Live minutes in the pin's timezone; used as default for timeMinutes
-  // and to show the live indicator dot on the slider.
   const liveTime = useTimeOfDayReading(pin ? zone : browserZone());
-  const liveMinutes = liveTime.minutes;
+  const { minuteKey } = liveTime;
 
-  // Slider drags override the live time temporarily; the next clock tick
-  // snaps it back to the real current time.
-  const [timeMinutes, setTimeMinutes] = useLiveTimeSelection(liveTime);
+  // Follows the clock until the user selects a time, then holds it.
+  const time = useLiveTimeSelection(liveTime);
+  const timeMinutes = time.minutes;
 
   // Resolve the effective date the rest of the app uses. Persisted empty
-  // string -> "today in the zone we currently know about".
+  // string -> "today in the zone we currently know about". The minute key makes
+  // the date change at midnight while the app stays open.
   const effectiveDate = useMemo(() => {
     if (date) return date;
-    return isoDateInZone(new Date(), pin ? zone : browserZone());
-  }, [date, pin, zone]);
+    return isoDateInZone(new Date(minuteKey * 60_000), pin ? zone : browserZone());
+  }, [date, pin, zone, minuteKey]);
 
   // UTC instant of local midnight at the pin — the reference point for the arc
   // sample loop (minute 0 = local midnight).
@@ -119,14 +118,6 @@ export default function App() {
     if (!pin || !effectiveDate) return null;
     return zonedTimeToUtc(effectiveDate, 0, 0, zone);
   }, [effectiveDate, zone, pin]);
-
-  // Mirror the computed "today" into prefs once when no date was stored.
-  const initialDate = useRef({ date, effectiveDate });
-  useEffect(() => {
-    if (!initialDate.current.date && initialDate.current.effectiveDate) {
-      setDate(initialDate.current.effectiveDate);
-    }
-  }, [setDate]);
 
   const solarTimes = useSolarData(pin, effectiveDate);
 
@@ -260,8 +251,9 @@ export default function App() {
           pinZone={activeZone}
           hideDisplayMode={isMobile}
           timeMinutes={timeMinutes}
-          onTimeMinutesChange={setTimeMinutes}
-          liveMinutes={liveMinutes}
+          onTimeMinutesChange={time.select}
+          isLive={time.isLive}
+          onNow={time.goLive}
         />
         <SearchBox onPin={setPin} />
       </div>

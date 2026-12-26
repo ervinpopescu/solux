@@ -11,8 +11,10 @@
 // silent-failure rationale.
 
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../storage/prefs';
+import { DEFAULT_PREFS, dropPastDate, loadPrefs, savePrefs } from '../storage/prefs';
+import { ianaZoneFor } from '../timezone/lookup';
 import type { DisplayMode, LatLng, Prefs } from '../types';
+import { browserZone, isoDateInZone } from '../util/zoneDate';
 
 export type PrefsApi = {
   prefs: Prefs;
@@ -25,7 +27,9 @@ export function usePrefs(): PrefsApi {
   // Lazy initializer: read localStorage exactly once, on mount.
   const [prefs, setPrefs] = useState<Prefs>(() => {
     if (typeof window === 'undefined') return DEFAULT_PREFS;
-    return loadPrefs();
+    const stored = loadPrefs();
+    const zone = stored.pin ? ianaZoneFor(stored.pin) : browserZone();
+    return dropPastDate(stored, isoDateInZone(new Date(), zone));
   });
 
   // Persist on every change. Cheap; the blob is small.

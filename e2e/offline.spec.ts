@@ -7,7 +7,7 @@ function seedPrefs() {
   if (!localStorage.getItem('solux:prefs:v1')) {
     localStorage.setItem(
       'solux:prefs:v1',
-      JSON.stringify({ pin: { lat: 51.5074, lng: -0.1278 }, date: '2024-06-21' }),
+      JSON.stringify({ pin: { lat: 51.5074, lng: -0.1278 }, date: '2099-06-21' }),
     );
   }
 }

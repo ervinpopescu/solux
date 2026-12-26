@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, loadPrefs, savePrefs } from './prefs';
+import { DEFAULT_PREFS, dropPastDate, loadPrefs, savePrefs } from './prefs';
 import type { Prefs } from '../types';
 
 afterEach(() => {
@@ -70,5 +70,18 @@ describe('prefs storage', () => {
     };
     savePrefs(boundaryPrefs);
     expect(loadPrefs().pin).toEqual({ lat: -90, lng: 180 });
+  });
+});
+
+describe('dropPastDate', () => {
+  it.each([
+    ['2026-12-25', ''], // past: back to "today"
+    ['2026-12-26', '2026-12-26'], // today
+    ['2027-01-02', '2027-01-02'], // planned
+    ['', ''],
+    ['soon', ''], // malformed
+  ])('%s -> "%s"', (date, expected) => {
+    const prefs: Prefs = { ...DEFAULT_PREFS, pin: { lat: 44.4, lng: 26.1 }, date };
+    expect(dropPastDate(prefs, '2026-12-26')).toEqual({ ...prefs, date: expected });
   });
 });

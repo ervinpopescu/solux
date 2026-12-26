@@ -20,7 +20,7 @@ async function prepareTineretului(page: Page): Promise<void> {
   await page.addInitScript((pin) => {
     localStorage.setItem(
       'solux:prefs:v1',
-      JSON.stringify({ pin, date: '2024-06-20', displayMode: 'card' }),
+      JSON.stringify({ pin, date: '2099-06-20', displayMode: 'card' }),
     );
   }, PIN);
 
