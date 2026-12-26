@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { browserZone, formatOffsetInZone, formatTimeInZone, isoDateInZone } from './zoneDate';
+import {
+  browserZone,
+  formatOffsetInZone,
+  formatTimeInZone,
+  isoDateInZone,
+  minutesInZone,
+  zonedTimeToUtc,
+} from './zoneDate';
 
 // Fixed reference instant: 2024-06-21 12:00:00 UTC
 // In Europe/London  (BST, UTC+01) → 13:00  local, date 2024-06-21
@@ -90,5 +97,42 @@ describe('browserZone', () => {
     const zone = browserZone();
     // All canonical IANA zones (except UTC) contain a slash.
     expect(zone === 'UTC' || zone.includes('/')).toBe(true);
+  });
+});
+
+describe('zonedTimeToUtc and minutesInZone', () => {
+  it('resolves local midnight accurately for UTC+14 (Pacific/Kiritimati)', () => {
+    const midnight = zonedTimeToUtc('2024-06-21', 0, 0, 'Pacific/Kiritimati');
+    expect(isoDateInZone(midnight, 'Pacific/Kiritimati')).toBe('2024-06-21');
+    expect(formatTimeInZone(midnight, 'Pacific/Kiritimati')).toBe('00:00');
+    expect(minutesInZone(midnight, 'Pacific/Kiritimati')).toBe(0);
+  });
+
+  it('handles 45-minute and 30-minute offsets', () => {
+    const ktmNoon = zonedTimeToUtc('2024-06-21', 12, 0, 'Asia/Kathmandu');
+    expect(formatTimeInZone(ktmNoon, 'Asia/Kathmandu')).toBe('12:00');
+    expect(formatOffsetInZone(ktmNoon, 'Asia/Kathmandu')).toBe('UTC+05:45');
+    expect(minutesInZone(ktmNoon, 'Asia/Kathmandu')).toBe(720);
+  });
+
+  it('handles DST transitions cleanly', () => {
+    const springNoon = zonedTimeToUtc('2024-03-31', 12, 0, 'Europe/London');
+    expect(formatTimeInZone(springNoon, 'Europe/London')).toBe('12:00');
+    expect(formatOffsetInZone(springNoon, 'Europe/London')).toBe('UTC+01:00');
+    const autumnNoon = zonedTimeToUtc('2024-10-27', 12, 0, 'Europe/London');
+    expect(formatTimeInZone(autumnNoon, 'Europe/London')).toBe('12:00');
+    expect(formatOffsetInZone(autumnNoon, 'Europe/London')).toBe('UTC+00:00');
+  });
+});
+
+describe('zonedTimeToUtc at a DST change on midnight', () => {
+  it('returns the first instant of the day when midnight is skipped or repeated', () => {
+    // Cairo skips 00:00, the Azores repeat it.
+    expect(zonedTimeToUtc('2025-04-25', 0, 0, 'Africa/Cairo').toISOString()).toBe(
+      '2025-04-24T22:00:00.000Z',
+    );
+    expect(zonedTimeToUtc('2025-10-26', 0, 0, 'Atlantic/Azores').toISOString()).toBe(
+      '2025-10-26T00:00:00.000Z',
+    );
   });
 });

@@ -10,6 +10,20 @@
  * overlap, no matter how many rows the bar wraps into. `pointer-events` is off
  * on the wrapper so the gaps between children stay tappable on the map, and
  * back on for the children themselves. */
+.mapPlaceholder {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+}
+
+.adjustedDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue);
+  display: inline-block;
+}
+
 .topStack {
   display: contents;
 }

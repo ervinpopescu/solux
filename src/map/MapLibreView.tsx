@@ -12,10 +12,10 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 
 setWorkerUrl(maplibreWorkerUrl);
 import * as SunCalc from 'suncalc';
-import { type ReactNode, useCallback, useEffect, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { Obstruction, LatLng, SolarTimes } from '../types';
-import type { SunExposure } from '../solar/exposure';
+import type { HorizonProfile, Obstruction, LatLng, SolarTimes } from '../types';
+import { sunExposureAt, type SunExposure } from '../solar/exposure';
 import styles from './MapLibreView.module.css';
 import {
   createSunPathLayer,
@@ -91,6 +91,26 @@ const PIN_SVG = `
   <circle cx="16" cy="16" r="5.5" fill="#0b0d12"/>
 </svg>`.trim();
 
+let cachedPinSvgEl: Element | null = null;
+function clonePinSvg(): Node {
+  if (!cachedPinSvgEl) {
+    cachedPinSvgEl = new DOMParser().parseFromString(PIN_SVG, 'image/svg+xml').documentElement;
+  }
+  return cachedPinSvgEl.cloneNode(true);
+}
+
+/** Run heavy map/WebGL work on the frame after the browser paints new sun times. */
+function afterNextPaint(fn: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const raf = requestAnimationFrame(() => {
+    timer = setTimeout(fn, 0);
+  });
+  return () => {
+    cancelAnimationFrame(raf);
+    if (timer !== null) clearTimeout(timer);
+  };
+}
+
 function round6(n: number): number {
   return Math.round(n * 1_000_000) / 1_000_000;
 }
@@ -104,8 +124,8 @@ export type MapLibreViewProps = {
   solarTimes?: SolarTimes | null;
   dayStartUtc?: Date | null;
   timeMinutes?: number;
-  /** Live sun/shadow status for the pin, shown as a badge above the marker. */
-  exposure?: SunExposure | null;
+  /** Building horizon profile used to compute the live sun/shadow pin badge. */
+  horizonProfile?: HorizonProfile | null;
   /** Nearby obstruction footprints (Overpass), used to cast ground shadows. */
   buildings?: Obstruction[] | null;
 };
@@ -117,9 +137,14 @@ export default function MapLibreView({
   solarTimes,
   dayStartUtc,
   timeMinutes,
-  exposure,
+  horizonProfile,
   buildings,
 }: MapLibreViewProps) {
+  const exposure = useMemo<SunExposure | null>(() => {
+    if (!pin || !dayStartUtc || timeMinutes === undefined) return null;
+    const instant = new Date(dayStartUtc.getTime() + timeMinutes * 60_000);
+    return sunExposureAt(pin, instant, horizonProfile ?? null);
+  }, [pin, dayStartUtc, timeMinutes, horizonProfile]);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
@@ -288,8 +313,7 @@ export default function MapLibreView({
     badgeElRef.current = badge;
 
     const pinEl = document.createElement('div');
-    const svgDoc = new DOMParser().parseFromString(PIN_SVG, 'image/svg+xml');
-    pinEl.appendChild(svgDoc.documentElement);
+    pinEl.appendChild(clonePinSvg());
     pinEl.style.cssText = 'width:32px;height:44px;cursor:pointer';
 
     el.appendChild(badge);
@@ -298,8 +322,13 @@ export default function MapLibreView({
     const marker = new Marker({ element: el }).setLngLat([pin.lng, pin.lat]).addTo(map);
     markerRef.current = marker;
 
-    // Fly to pin with a 3D pitch so buildings are visible.
-    map.flyTo({ center: [pin.lng, pin.lat], zoom: 15, pitch: 60, duration: 1000 });
+    // Defer the camera animation until after the sun times DOM has painted so
+    // taps feel instantaneous even on slow mobile CPUs.
+    return afterNextPaint(() => {
+      if (mapRef.current === map) {
+        map.flyTo({ center: [pin.lng, pin.lat], zoom: 15, pitch: 60, duration: 1000 });
+      }
+    });
   }, [pin]);
 
   // ── Pin badge: update sun/shadow status when exposure (time) changes ──────
@@ -423,11 +452,16 @@ export default function MapLibreView({
       handle.setBuildings(buildingsRef.current);
     }
 
-    if (map.isStyleLoaded()) addShadows();
-    else map.once('style.load', addShadows);
+    let cancelDeferred: (() => void) | null = null;
+    if (map.isStyleLoaded()) {
+      cancelDeferred = afterNextPaint(addShadows);
+    } else {
+      map.once('style.load', addShadows);
+    }
 
     return () => {
       cancelled = true;
+      cancelDeferred?.();
       map.off('style.load', addShadows);
       if (mapRef.current?.getLayer(SHADOW_LAYER_ID)) {
         mapRef.current.removeLayer(SHADOW_LAYER_ID);
@@ -556,11 +590,16 @@ export default function MapLibreView({
       m.triggerRepaint();
     }
 
-    if (map.isStyleLoaded()) addArc();
-    else map.once('style.load', addArc);
+    let cancelDeferred: (() => void) | null = null;
+    if (map.isStyleLoaded()) {
+      cancelDeferred = afterNextPaint(addArc);
+    } else {
+      map.once('style.load', addArc);
+    }
 
     return () => {
       cancelled = true;
+      cancelDeferred?.();
       map.off('style.load', addArc);
       if (mapRef.current?.getLayer(SUN_PATH_LAYER_ID)) {
         mapRef.current.removeLayer(SUN_PATH_LAYER_ID);

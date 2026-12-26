@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import tzLookup from 'tz-lookup';
 import { ianaZoneFor, UTC_FALLBACK } from './lookup';
 
 describe('ianaZoneFor', () => {
@@ -52,5 +53,13 @@ describe('ianaZoneFor', () => {
   it('falls back to UTC when tz-lookup cannot place the coordinate', () => {
     // An out-of-range latitude makes tz-lookup throw; the fallback catches it.
     expect(ianaZoneFor({ lat: 999, lng: 999 })).toBe(UTC_FALLBACK);
+  });
+
+  it('matches tz-lookup bit-for-bit across a global grid including poles and date line', () => {
+    for (let lat = -90; lat <= 90; lat += 5) {
+      for (let lng = -180; lng <= 180; lng += 5) {
+        expect(ianaZoneFor({ lat, lng })).toBe(tzLookup(lat, lng));
+      }
+    }
   });
 });

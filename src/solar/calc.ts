@@ -47,10 +47,10 @@
 // normalize any Invalid Date values defensively so downstream code can branch
 // on presence instead of probing for NaN.
 
-import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import * as SunCalc from 'suncalc';
 import { ianaZoneFor } from '../timezone/lookup';
 import type { LatLng, SolarTimes, TimeWindow } from '../types';
+import { isoDateInZone, zonedTimeToUtc } from '../util/zoneDate';
 
 // Register the "soft light" elevation. SunCalc accepts custom sun-altitude
 // crossings on top of its standard set; we register the sun-at-12° crossings
@@ -127,11 +127,9 @@ function anchorToLocalNoon(date: Date, latLng: LatLng): Date {
     date.getUTCSeconds() === 0 &&
     date.getUTCMilliseconds() === 0;
 
-  const iso = isNoonUtc
-    ? date.toISOString().slice(0, 10)
-    : formatInTimeZone(date, zone, 'yyyy-MM-dd');
+  const iso = isNoonUtc ? date.toISOString().slice(0, 10) : isoDateInZone(date, zone);
 
-  return fromZonedTime(`${iso}T12:00:00`, zone);
+  return zonedTimeToUtc(iso, 12, 0, zone);
 }
 
 /**
@@ -198,7 +196,7 @@ export function computeSolarTimes(latLng: LatLng, date: Date): SolarTimes {
 export function isoDateToNoonUtc(iso: string, zoneOrLatLng?: string | LatLng): Date {
   if (zoneOrLatLng) {
     const zone = typeof zoneOrLatLng === 'string' ? zoneOrLatLng : ianaZoneFor(zoneOrLatLng);
-    return fromZonedTime(`${iso}T12:00:00`, zone);
+    return zonedTimeToUtc(iso, 12, 0, zone);
   }
   // Expect "YYYY-MM-DD"; constructing with `T12:00:00Z` is portable across
   // Date implementations and avoids parsing-ambiguity warnings.

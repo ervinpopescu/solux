@@ -3,6 +3,8 @@ import styles from './BottomDrawer.module.css';
 
 type Props = {
   children: ReactNode;
+  /** Compact summary shown in the collapsed peek strip on mobile. */
+  summary?: ReactNode;
   /** Use the tighter mobile layout (smaller padding, lower max-height). */
   compact?: boolean;
   /** Start in the collapsed peek state. Useful on mobile so the map is
@@ -16,9 +18,10 @@ type Props = {
  * On desktop we default to open because there's plenty of screen for both
  * the map and the panel. On mobile (`startCollapsed`) we default to the
  * peek strip so the user can immediately tap anywhere on the map without
- * fighting the drawer for screen real estate.
+ * fighting the drawer for screen real estate, while still surfacing key
+ * sun times right in the handle bar.
  */
-export default function BottomDrawer({ children, compact, startCollapsed }: Props) {
+export default function BottomDrawer({ children, summary, compact, startCollapsed }: Props) {
   const [open, setOpen] = useState(!startCollapsed);
 
   return (
@@ -36,9 +39,13 @@ export default function BottomDrawer({ children, compact, startCollapsed }: Prop
         aria-expanded={open}
       >
         <span className={styles.handle} />
-        <span className={styles.handleHint}>
-          {open ? 'Tap to collapse' : 'Tap for solar times'}
-        </span>
+        {!open && summary ? (
+          <span className={styles.handleSummary}>{summary}</span>
+        ) : (
+          <span className={styles.handleHint}>
+            {open ? 'Tap to collapse' : 'Tap for solar times'}
+          </span>
+        )}
       </button>
       <div className={styles.body}>{children}</div>
     </section>

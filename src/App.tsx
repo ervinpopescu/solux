@@ -2,50 +2,91 @@
 // Solux — App orchestration
 // ==============================================================================
 //
-// Wires together persistent state, the map, the controls, and the four
-// interchangeable display modes (floating card / bottom drawer / side panel /
-// pin popup).
+// Wires together persistent state, the controls, the solar times panel, and
+// (after the first paint) the lazy-loaded 3D map and building-horizon pipeline.
 //
-// Data flow:
-//
-//     map click → setPin → re-render
-//       ├─ useTimezone(pin)  → IANA zone string
-//       ├─ useSolarData(pin, date) → SolarTimes record
-//       └─ <SolarInfo> formatted in `zone` via date-fns-tz
-//          rendered inside the chosen display-mode wrapper
-//
-// Default date handling: if no date is persisted yet (first visit), we use
-// today *in the pinned location's zone*. With no pin yet, we fall back to
-// today in the browser's zone — this affects only the initial value of the
-// date input until the user clicks the map.
+// Critical path for first sun times:
+//   prefs -> useTimezone(pin) -> useSolarData(pin, date) -> <SolarInfo>
+// Neither MapLibre GL nor Overpass/horizon code is loaded before the first
+// geometric sun times paint.
 
-import { useEffect, useMemo, useRef } from 'react';
-import { startOfDay } from 'date-fns';
-import { toZonedTime, fromZonedTime } from 'date-fns-tz';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Controls from './components/Controls';
 import SearchBox from './components/SearchBox';
-import MapLibreView from './map/MapLibreView';
 import SolarInfo from './components/SolarInfo';
 import BottomDrawer from './components/display/BottomDrawer';
 import FloatingCard from './components/display/FloatingCard';
 import MarkerPopup from './components/display/MarkerPopup';
 import SidePanel from './components/display/SidePanel';
-import { useEffectiveSolarTimes } from './hooks/useEffectiveSolarTimes';
-import { useHorizon } from './hooks/useHorizon';
+import type { HorizonUpdate } from './components/HorizonBridge';
+import type { HorizonState } from './hooks/useHorizon';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { usePrefs } from './hooks/usePrefs';
 import { useSolarData } from './hooks/useSolarData';
 import { useTimezone } from './hooks/useTimezone';
 import { useLiveTimeSelection } from './hooks/useLiveTimeSelection';
 import { useTimeOfDayReading } from './hooks/useTimeOfDay';
-import { isoDateToNoonUtc } from './solar/calc';
-import { sunExposureAt, type SunExposure } from './solar/exposure';
-import { browserZone, isoDateInZone } from './util/zoneDate';
+import { browserZone, formatTimeInZone, isoDateInZone, zonedTimeToUtc } from './util/zoneDate';
+import type { LatLng, SolarTimes } from './types';
 import appStyles from './App.module.css';
+
+// A lazy chunk can fail on a bad network. Without a catch the whole app
+// unmounts and takes the sun times with it.
+const MapLibreView = lazy(() =>
+  import('./map/MapLibreView').catch(() => ({
+    default: () => <div className={appStyles.mapPlaceholder} />,
+  })),
+);
+const HorizonBridge = lazy(() =>
+  import('./components/HorizonBridge').catch(() => ({ default: HorizonUnavailable })),
+);
+
+/** Stands in for HorizonBridge when its chunk does not load. */
+function HorizonUnavailable({ onUpdate }: { onUpdate: (update: HorizonUpdate) => void }) {
+  useEffect(() => {
+    onUpdate({
+      horizon: { status: 'error', profile: null, obstructions: null, error: 'load failed' },
+      effectiveTimes: null,
+    });
+  }, [onUpdate]);
+  return null;
+}
+
+const IDLE_HORIZON: HorizonState = {
+  status: 'idle',
+  profile: null,
+  obstructions: null,
+  error: null,
+};
+
+const LOADING_HORIZON: HorizonState = {
+  status: 'loading',
+  profile: null,
+  obstructions: null,
+  error: null,
+};
+
+function pinKey(pin: LatLng | null): string | null {
+  return pin ? `${pin.lat},${pin.lng}` : null;
+}
 
 export default function App() {
   const { prefs, setPin, setDate, setDisplayMode } = usePrefs();
   const { pin, date } = prefs;
+
+  // Mount the map and building-horizon pipeline immediately after the first
+  // frame paints so geometric sun times appear with minimal JS/CSS on the wire.
+  const [deferredReady, setDeferredReady] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const raf = requestAnimationFrame(() => {
+      timer = setTimeout(() => setDeferredReady(true), 0);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
 
   // Mobile detection: under 640px we force the bottom drawer (the other
   // display modes leave too little of the screen for actually tapping the
@@ -66,9 +107,7 @@ export default function App() {
   const [timeMinutes, setTimeMinutes] = useLiveTimeSelection(liveTime);
 
   // Resolve the effective date the rest of the app uses. Persisted empty
-  // string → "today in the zone we currently know about". This is split
-  // from `date` itself so the user can clear the picker and get sensible
-  // behavior without us silently rewriting their preference.
+  // string -> "today in the zone we currently know about".
   const effectiveDate = useMemo(() => {
     if (date) return date;
     return isoDateInZone(new Date(), pin ? zone : browserZone());
@@ -78,15 +117,10 @@ export default function App() {
   // sample loop (minute 0 = local midnight).
   const dayStartUtc = useMemo<Date | null>(() => {
     if (!pin || !effectiveDate) return null;
-    const noonUtc = isoDateToNoonUtc(effectiveDate);
-    const localNoon = toZonedTime(noonUtc, zone);
-    const localMidnight = startOfDay(localNoon);
-    return fromZonedTime(localMidnight, zone);
+    return zonedTimeToUtc(effectiveDate, 0, 0, zone);
   }, [effectiveDate, zone, pin]);
 
-  // When the user has never set a date, mirror the computed "today" into
-  // prefs so the date <input> reflects it. We deliberately only do this once
-  // per session: subsequent zone changes don't overwrite an explicit choice.
+  // Mirror the computed "today" into prefs once when no date was stored.
   const initialDate = useRef({ date, effectiveDate });
   useEffect(() => {
     if (!initialDate.current.date && initialDate.current.effectiveDate) {
@@ -95,19 +129,37 @@ export default function App() {
   }, [setDate]);
 
   const solarTimes = useSolarData(pin, effectiveDate);
-  const horizon = useHorizon(pin);
 
-  // Live "is the pin in sun or building shadow right now?" status, recomputed
-  // as the time slider moves. Uses the same horizon profile as the effective
-  // times so the pin badge and the panel always agree.
-  const exposure = useMemo<SunExposure | null>(() => {
-    if (!pin || !dayStartUtc) return null;
-    const instant = new Date(dayStartUtc.getTime() + timeMinutes * 60_000);
-    return sunExposureAt(pin, instant, horizon.profile);
-  }, [pin, dayStartUtc, timeMinutes, horizon.profile]);
-  // When the building horizon is ready, recompute every sun-direct phase
-  // against it. Twilight/blue-hour rows pass through unchanged.
-  const effectiveTimes = useEffectiveSolarTimes(pin, solarTimes, horizon.profile);
+  // Building horizon state arrives asynchronously from the lazy HorizonBridge.
+  // Keyed by the active pin so tapping a new location never flashes the old
+  // pin's adjusted times.
+  const activePinKey = pinKey(pin);
+  const [horizonResult, setHorizonResult] = useState<{
+    key: string | null;
+    horizon: HorizonState;
+    effectiveTimes: SolarTimes | null;
+  } | null>(null);
+
+  const handleHorizonUpdate = useCallback(
+    (update: HorizonUpdate) => {
+      setHorizonResult({
+        key: activePinKey,
+        horizon: update.horizon,
+        effectiveTimes: update.effectiveTimes,
+      });
+    },
+    [activePinKey],
+  );
+
+  const matchesPin = horizonResult !== null && horizonResult.key === activePinKey;
+  const horizon: HorizonState = !pin
+    ? IDLE_HORIZON
+    : matchesPin
+      ? horizonResult.horizon
+      : LOADING_HORIZON;
+  const effectiveTimes: SolarTimes | null = matchesPin ? horizonResult.effectiveTimes : null;
+
+  const activeZone = pin ? zone : browserZone();
 
   // The SolarInfo block is reused verbatim across all four display modes.
   const info = useMemo(
@@ -115,24 +167,38 @@ export default function App() {
       <SolarInfo
         times={solarTimes}
         effective={effectiveTimes}
-        zone={pin ? zone : browserZone()}
+        zone={activeZone}
         latLng={pin}
         date={effectiveDate}
         horizon={horizon}
       />
     ),
-    [solarTimes, effectiveTimes, pin, zone, effectiveDate, horizon],
+    [solarTimes, effectiveTimes, pin, activeZone, effectiveDate, horizon],
   );
 
-  // Pick the wrapper for the current display mode. `popup` is special: the
-  // content is rendered *inside* the MapLibre marker popup rather than as an
-  // overlay sibling of the map.
+  // Compact mobile peek summary so photographers see sunrise/sunset on load
+  // without even tapping the collapsed drawer.
+  const mobileSummary = useMemo(() => {
+    if (!pin || !solarTimes) return undefined;
+    const rise = effectiveTimes ? effectiveTimes.sunrise : solarTimes.sunrise;
+    const set = effectiveTimes ? effectiveTimes.sunset : solarTimes.sunset;
+    const riseTxt = rise ? formatTimeInZone(rise, activeZone) : '—';
+    const setTxt = set ? formatTimeInZone(set, activeZone) : '—';
+    return (
+      <>
+        <span>☀ {riseTxt}</span>
+        <span>·</span>
+        <span>☾ {setTxt}</span>
+        {horizon.status === 'ready' && (
+          <span className={appStyles.adjustedDot} title="Adjusted for buildings" />
+        )}
+      </>
+    );
+  }, [pin, solarTimes, effectiveTimes, activeZone, horizon.status]);
+
+  // Pick the wrapper for the current display mode.
   const overlay = useMemo(() => {
     if (!pin) {
-      // With no pin, default to a compact floating card (mobile: drawer)
-      // showing the "click the map" prompt, regardless of the configured
-      // mode. The empty state is informational only; mode kicks in after
-      // the first click.
       return isMobile ? (
         <BottomDrawer compact startCollapsed>
           {info}
@@ -146,7 +212,7 @@ export default function App() {
         return <FloatingCard>{info}</FloatingCard>;
       case 'drawer':
         return (
-          <BottomDrawer compact={isMobile} startCollapsed={isMobile}>
+          <BottomDrawer compact={isMobile} startCollapsed={isMobile} summary={mobileSummary}>
             {info}
           </BottomDrawer>
         );
@@ -155,7 +221,7 @@ export default function App() {
       case 'popup':
         return null; // rendered inside the marker
     }
-  }, [pin, isMobile, info, displayMode]);
+  }, [pin, isMobile, info, displayMode, mobileSummary]);
 
   const popupContent = useMemo(
     () => (pin && displayMode === 'popup' ? <MarkerPopup>{info}</MarkerPopup> : undefined),
@@ -164,23 +230,34 @@ export default function App() {
 
   return (
     <>
-      <MapLibreView
-        pin={pin}
-        onPin={setPin}
-        popupContent={popupContent}
-        solarTimes={solarTimes}
-        dayStartUtc={dayStartUtc}
-        timeMinutes={timeMinutes}
-        exposure={exposure}
-        buildings={horizon.obstructions}
-      />
+      {deferredReady ? (
+        <Suspense fallback={<div className={appStyles.mapPlaceholder} />}>
+          <MapLibreView
+            pin={pin}
+            onPin={setPin}
+            popupContent={popupContent}
+            solarTimes={solarTimes}
+            dayStartUtc={dayStartUtc}
+            timeMinutes={timeMinutes}
+            horizonProfile={horizon.profile}
+            buildings={horizon.obstructions}
+          />
+        </Suspense>
+      ) : (
+        <div className={appStyles.mapPlaceholder} />
+      )}
+      {deferredReady && pin && (
+        <Suspense fallback={null}>
+          <HorizonBridge pin={pin} solarTimes={solarTimes} onUpdate={handleHorizonUpdate} />
+        </Suspense>
+      )}
       <div className={appStyles.topStack}>
         <Controls
           date={effectiveDate}
           onDateChange={setDate}
           displayMode={displayMode}
           onDisplayModeChange={setDisplayMode}
-          pinZone={pin ? zone : browserZone()}
+          pinZone={activeZone}
           hideDisplayMode={isMobile}
           timeMinutes={timeMinutes}
           onTimeMinutesChange={setTimeMinutes}
