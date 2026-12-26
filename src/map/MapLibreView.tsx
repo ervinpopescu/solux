@@ -123,6 +123,8 @@ export type MapLibreViewProps = {
   // 3D arc props — optional so the component degrades gracefully
   solarTimes?: SolarTimes | null;
   dayStartUtc?: Date | null;
+  /** The selected instant. */
+  at?: Date | null;
   timeMinutes?: number;
   /** Building horizon profile used to compute the live sun/shadow pin badge. */
   horizonProfile?: HorizonProfile | null;
@@ -136,15 +138,15 @@ export default function MapLibreView({
   popupContent,
   solarTimes,
   dayStartUtc,
+  at,
   timeMinutes,
   horizonProfile,
   buildings,
 }: MapLibreViewProps) {
   const exposure = useMemo<SunExposure | null>(() => {
-    if (!pin || !dayStartUtc || timeMinutes === undefined) return null;
-    const instant = new Date(dayStartUtc.getTime() + timeMinutes * 60_000);
-    return sunExposureAt(pin, instant, horizonProfile ?? null);
-  }, [pin, dayStartUtc, timeMinutes, horizonProfile]);
+    if (!pin || !at) return null;
+    return sunExposureAt(pin, at, horizonProfile ?? null);
+  }, [pin, at, horizonProfile]);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
@@ -552,16 +554,15 @@ export default function MapLibreView({
   // clock updates only change shader uniforms, so they remain immediate.
   // The position is stored in `sunRef` so an async-added layer can adopt it.
   useEffect(() => {
-    if (!pin || !dayStartUtc || timeMinutes === undefined) return;
-    const instant = new Date(dayStartUtc.getTime() + timeMinutes * 60_000);
-    const pos = SunCalc.getPosition(instant, pin.lat, pin.lng);
+    if (!pin || !at) return;
+    const pos = SunCalc.getPosition(at, pin.lat, pin.lng);
     // SunCalc 2 reports degrees and compass bearings; shadow geometry keeps
     // its internal radians/south-based convention for compatibility.
     const azimuthRad = pos.azimuth * RAD - Math.PI;
     const altitudeRad = pos.altitude * RAD;
     sunRef.current = { azimuth: azimuthRad, altitude: altitudeRad };
     shadowRef.current?.setSun(azimuthRad, altitudeRad);
-  }, [pin, dayStartUtc, timeMinutes]);
+  }, [pin, at]);
 
   // ── Sun path arc: rebuild when pin, date, or solar times change ───────────
   //

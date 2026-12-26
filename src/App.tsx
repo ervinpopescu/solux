@@ -14,6 +14,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import Controls from './components/Controls';
 import SearchBox from './components/SearchBox';
 import SolarInfo from './components/SolarInfo';
+import TimeControl from './components/TimeControl';
 import BottomDrawer from './components/display/BottomDrawer';
 import FloatingCard from './components/display/FloatingCard';
 import MarkerPopup from './components/display/MarkerPopup';
@@ -26,7 +27,14 @@ import { useSolarData } from './hooks/useSolarData';
 import { useTimezone } from './hooks/useTimezone';
 import { useLiveTimeSelection } from './hooks/useLiveTimeSelection';
 import { useTimeOfDayReading } from './hooks/useTimeOfDay';
-import { browserZone, formatTimeInZone, isoDateInZone, zonedTimeToUtc } from './util/zoneDate';
+import { dayBands, type DayBand } from './solar/dayPhases';
+import {
+  browserZone,
+  formatTimeInZone,
+  instantAtMinute,
+  isoDateInZone,
+  minutesInZone,
+} from './util/zoneDate';
 import type { LatLng, SolarTimes } from './types';
 import appStyles from './App.module.css';
 
@@ -65,6 +73,8 @@ const LOADING_HORIZON: HorizonState = {
   obstructions: null,
   error: null,
 };
+
+const NO_BANDS: DayBand[] = [{ fromMin: 0, toMin: 1440, tone: 'night' }];
 
 function pinKey(pin: LatLng | null): string | null {
   return pin ? `${pin.lat},${pin.lng}` : null;
@@ -116,7 +126,7 @@ export default function App() {
   // sample loop (minute 0 = local midnight).
   const dayStartUtc = useMemo<Date | null>(() => {
     if (!pin || !effectiveDate) return null;
-    return zonedTimeToUtc(effectiveDate, 0, 0, zone);
+    return instantAtMinute(effectiveDate, 0, zone);
   }, [effectiveDate, zone, pin]);
 
   const solarTimes = useSolarData(pin, effectiveDate);
@@ -153,11 +163,23 @@ export default function App() {
   const activeZone = pin ? zone : browserZone();
 
   const at = useMemo(
-    () => (dayStartUtc ? new Date(dayStartUtc.getTime() + timeMinutes * 60_000) : null),
-    [dayStartUtc, timeMinutes],
+    () => (pin ? instantAtMinute(effectiveDate, timeMinutes, zone) : null),
+    [pin, effectiveDate, timeMinutes, zone],
   );
-  const isNow =
-    time.isLive && effectiveDate === isoDateInZone(new Date(minuteKey * 60_000), activeZone);
+  const isToday = effectiveDate === isoDateInZone(new Date(minuteKey * 60_000), activeZone);
+  const isNow = time.isLive && isToday;
+
+  // With no pin there is no sun to describe, so the strip is one plain band.
+  const bands = useMemo(
+    () => (pin ? dayBands(pin, effectiveDate, zone) : NO_BANDS),
+    [pin, effectiveDate, zone],
+  );
+
+  const selectMinutes = time.select;
+  const selectInstant = useCallback(
+    (when: Date) => selectMinutes(minutesInZone(when, activeZone)),
+    [selectMinutes, activeZone],
+  );
 
   // The SolarInfo block is reused verbatim across all four display modes.
   const info = useMemo(
@@ -170,10 +192,11 @@ export default function App() {
         date={effectiveDate}
         at={at}
         isNow={isNow}
+        onSelectInstant={selectInstant}
         horizon={horizon}
       />
     ),
-    [solarTimes, effectiveTimes, pin, activeZone, effectiveDate, at, isNow, horizon],
+    [solarTimes, effectiveTimes, pin, activeZone, effectiveDate, at, isNow, selectInstant, horizon],
   );
 
   // Compact mobile peek summary so photographers see sunrise/sunset on load
@@ -238,6 +261,7 @@ export default function App() {
             popupContent={popupContent}
             solarTimes={solarTimes}
             dayStartUtc={dayStartUtc}
+            at={at}
             timeMinutes={timeMinutes}
             horizonProfile={horizon.profile}
             buildings={horizon.obstructions}
@@ -259,11 +283,17 @@ export default function App() {
           onDisplayModeChange={setDisplayMode}
           pinZone={activeZone}
           hideDisplayMode={isMobile}
-          timeMinutes={timeMinutes}
-          onTimeMinutesChange={time.select}
-          isLive={time.isLive}
-          onNow={time.goLive}
-        />
+        >
+          <TimeControl
+            minutes={timeMinutes}
+            isLive={time.isLive}
+            nowMinute={isToday ? liveTime.minutes : null}
+            bands={bands}
+            showRuler
+            onSelect={time.select}
+            onNow={time.goLive}
+          />
+        </Controls>
         <SearchBox onPin={setPin} />
       </div>
       {overlay}

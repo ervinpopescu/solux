@@ -115,6 +115,14 @@ export function zonedTimeToUtc(isoDate: string, hour: number, minute: number, zo
 }
 
 /**
+ * The instant at which clocks in `zone` show `minute` (0-1439) on `isoDate`.
+ * Midnight plus N minutes is one hour wrong after a clock change on that day.
+ */
+export function instantAtMinute(isoDate: string, minute: number, zone: string): Date {
+  return zonedTimeToUtc(isoDate, Math.floor(minute / 60), minute % 60, zone);
+}
+
+/**
  * The IANA zone the viewer's *browser* believes it is in. Used to decide
  * whether to show the "your browser is in X" reassurance note in SolarInfo.
  */

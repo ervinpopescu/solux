@@ -47,16 +47,16 @@ test('time-of-day slider updates the reflected instant', async ({ page }) => {
   await placePin(page);
 
   const slider = page.getByRole('slider');
-  const label = page.getByTestId('time-label');
+  const label = page.getByLabel('Time, 24-hour');
 
   await setRange(slider, 0);
-  await expect(label).toHaveText('00:00');
+  await expect(label).toHaveValue('00:00');
 
   await setRange(slider, 720);
-  await expect(label).toHaveText('12:00');
+  await expect(label).toHaveValue('12:00');
 
   await setRange(slider, 1439);
-  await expect(label).toHaveText('23:59');
+  await expect(label).toHaveValue('23:59');
 });
 
 test('exposure badge reflects the computed sun/shadow state', async ({ page }) => {
@@ -82,14 +82,14 @@ test('selected time stays after a minute passes', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-06-20T08:30:00Z') });
   await page.goto('/');
   const slider = page.getByRole('slider');
-  const label = page.getByTestId('time-label');
+  const label = page.getByLabel('Time, 24-hour');
 
   await setRange(slider, 720);
   await page.clock.runFor(120_000);
-  await expect(label).toHaveText('12:00');
+  await expect(label).toHaveValue('12:00');
 
   await page.getByRole('button', { name: 'Now', exact: true }).click();
-  await expect(label).not.toHaveText('12:00');
+  await expect(label).not.toHaveValue('12:00');
   await expect(page.getByRole('button', { name: 'Now', exact: true })).toHaveCount(0);
 });
 
@@ -103,4 +103,73 @@ test('a date is stored only when the user selects one', async ({ page }) => {
   await expect.poll(storedDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   await page.getByRole('button', { name: /Today/ }).click();
   await expect.poll(storedDate).toBe('');
+});
+
+test('the time field takes a typed time and refuses a bad one', async ({ page }) => {
+  await placePin(page);
+  const field = page.getByLabel('Time, 24-hour');
+  const strip = page.getByRole('slider');
+
+  await field.fill('1830');
+  await field.press('Enter');
+  await expect(field).toHaveValue('18:30');
+  await expect(strip).toHaveValue('1110');
+
+  await field.fill('99:99');
+  await field.press('Enter');
+  await expect(field).toHaveValue('18:30');
+
+  await field.fill('07:00');
+  await field.press('Escape');
+  await expect(field).toHaveValue('18:30');
+
+  await page.getByRole('button', { name: '1 minute later' }).click();
+  await expect(field).toHaveValue('18:31');
+  await strip.focus();
+  await strip.press('ArrowRight');
+  await expect(field).toHaveValue('18:32');
+});
+
+test('the ruler moves one minute for each pixel and snaps to a phase edge', async ({ page }) => {
+  await placePin(page);
+  // London, midsummer: golden hour (PM) starts at 20:29.
+  await page.getByLabel('Date').fill('2099-06-20');
+  const field = page.getByLabel('Time, 24-hour');
+  const strip = page.getByRole('slider');
+  const ruler = page.getByTestId('time-ruler');
+
+  const drag = async (dx: number) => {
+    const box = (await ruler.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx / 2, y);
+    await page.mouse.move(x + dx, y);
+    await page.mouse.up();
+  };
+
+  await setRange(strip, 720);
+  await drag(-60);
+  await expect(field).toHaveValue('13:00');
+  await drag(30);
+  await expect(field).toHaveValue('12:30');
+
+  const start = await page
+    .getByRole('button', { name: /^Go to Golden hour \(PM\)/ })
+    .getAttribute('data-minute');
+  await setRange(strip, Number(start) - 42);
+  await drag(-40);
+  await expect(strip).toHaveValue(start!);
+});
+
+test('a tap on a phase goes to its start', async ({ page }) => {
+  await placePin(page);
+  await page.getByLabel('Date').fill('2099-06-20');
+  const row = page.getByRole('button', { name: /^Go to Golden hour \(PM\)/ });
+  await row.click();
+  await expect(page.getByLabel('Time, 24-hour')).toHaveValue(
+    (await row.textContent())!.match(/\d{2}:\d{2}/)![0],
+  );
+  await expect(page.getByTestId('phase-now')).toContainText('Golden hour (PM). Next: Sunset');
 });

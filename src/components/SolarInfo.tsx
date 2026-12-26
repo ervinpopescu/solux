@@ -21,7 +21,13 @@
 
 import { useMemo, useState } from 'react';
 import type { LatLng, SolarTimes, TimeWindow } from '../types';
-import { browserZone, formatOffsetInZone, formatTimeInZone } from '../util/zoneDate';
+import {
+  browserZone,
+  formatOffsetInZone,
+  formatTimeInZone,
+  isoDateInZone,
+  minutesInZone,
+} from '../util/zoneDate';
 import { isoDateToNoonUtc } from '../solar/calc';
 import { PHASE_LABELS, phaseSentence, phaseStatus } from '../solar/phases';
 import { UTC_FALLBACK } from '../timezone/lookup';
@@ -46,6 +52,8 @@ type SolarInfoProps = {
   at: Date | null;
   /** True when `at` is the present time, so the panel can say "Now". */
   isNow: boolean;
+  /** Called when the user taps a phase. */
+  onSelectInstant: (when: Date) => void;
   /** Building-aware horizon state from `useHorizon`. */
   horizon?: HorizonState;
 };
@@ -123,6 +131,8 @@ type RowMeta = {
   blocked?: boolean;
   deltaLabel?: string;
   geomDisplay?: string; // for tooltip
+  /** Where a tap on the row goes. Absent when it is not on the shown day. */
+  goTo?: Date;
 };
 
 export default function SolarInfo({
@@ -133,6 +143,7 @@ export default function SolarInfo({
   date,
   at,
   isNow,
+  onSelectInstant,
   horizon,
 }: SolarInfoProps) {
   // The reference instant we use for "what is the UTC offset for this zone
@@ -163,14 +174,23 @@ export default function SolarInfo({
   const labelMissing = (v: string) => v === '—';
 
   const shown = effective ?? times;
-  const status = at ? phaseStatus(shown, at) : null;
-  const sentence = at
-    ? phaseSentence(shown, times, at, isNow ? 'Now' : `At ${formatTimeInZone(at, zone)}`)
-    : '';
+  // Times are shown in whole minutes. Read the light at the end of the selected
+  // minute, so a phase that is listed at 16:41 has started at 16:41.
+  const minuteEnd = at && new Date(at.getTime() + 59_999);
+  const status = minuteEnd ? phaseStatus(shown, minuteEnd) : null;
+  const sentence =
+    at && minuteEnd
+      ? phaseSentence(shown, times, minuteEnd, isNow ? 'Now' : `At ${formatTimeInZone(at, zone)}`)
+      : '';
 
   function rowState(key: keyof SolarTimes): RowMeta['state'] {
     if (status?.current === key) return 'current';
     return status?.next?.key === key ? 'next' : undefined;
+  }
+
+  // After midnight, a clock time would go to the wrong day.
+  function onShownDay(when: Date | null | undefined): Date | undefined {
+    return when && isoDateInZone(when, zone) === date ? when : undefined;
   }
 
   // Build a row for a single-instant phase, picking the effective value when
@@ -193,6 +213,7 @@ export default function SolarInfo({
       blocked: picked.blocked,
       deltaLabel,
       geomDisplay: picked.adjusted ? fmtTime(geom, zone) : undefined,
+      goTo: onShownDay(picked.value),
     };
   }
 
@@ -208,6 +229,7 @@ export default function SolarInfo({
       adjusted: picked.adjusted,
       blocked: picked.blocked,
       geomDisplay: picked.adjusted ? fmtWindow(geom, zone) : undefined,
+      goTo: onShownDay(picked.value?.start),
     };
   }
 
@@ -310,7 +332,13 @@ export default function SolarInfo({
           <div key={section.section}>
             <div className={styles.section}>{section.section}</div>
             {section.items.map((item) => (
-              <PhaseRow key={item.key} item={item} hoverTitle={hoverTitle} />
+              <PhaseRow
+                key={item.key}
+                item={item}
+                zone={zone}
+                hoverTitle={hoverTitle}
+                onSelectInstant={onSelectInstant}
+              />
             ))}
           </div>
         ))}
@@ -323,17 +351,20 @@ export default function SolarInfo({
 // PhaseRow
 // ==============================================================================
 //
-// A single phase row. Wraps the value in a button when it has secondary
-// info to reveal (adjusted/blocked geometric time) so the disclosure works
-// on touch as well as via hover.
+// A single phase row. A tap goes to the start of the phase. Rows with more to
+// say (adjusted, blocked, missing) have an info button, so the explanation also
+// works on touch.
 
 type PhaseRowProps = {
   item: RowMeta;
+  zone: string;
   hoverTitle: string;
+  onSelectInstant: (when: Date) => void;
 };
 
-function PhaseRow({ item, hoverTitle }: PhaseRowProps) {
+function PhaseRow({ item, zone, hoverTitle, onSelectInstant }: PhaseRowProps) {
   const [open, setOpen] = useState(false);
+  const { goTo } = item;
 
   const valueClass = [
     styles.value,
@@ -344,38 +375,25 @@ function PhaseRow({ item, hoverTitle }: PhaseRowProps) {
     .filter(Boolean)
     .join(' ');
 
-  // Secondary info: shown inline when the row is "open" (clicked/tapped),
-  // and as the native `title` so hover still works on desktop.
   const detail = item.blocked
-    ? `Sun geometrically at ${item.geomDisplay} — obstructed by nearby buildings or trees`
+    ? `Sun geometrically at ${item.geomDisplay}. Nearby buildings or trees block it.`
     : item.adjusted
-      ? `Geometric: ${item.geomDisplay}`
+      ? `Without buildings and trees: ${item.geomDisplay}`
       : item.missing
         ? 'Sun does not reach this phase here on this date'
         : null;
 
-  const hasDetail = detail !== null;
-  const showDetail = open && hasDetail;
-  const tooltip = detail ?? hoverTitle;
-
-  // Wrap the value as a button only when there's a disclosure to toggle —
-  // this gives us free keyboard focus + ARIA semantics without forcing
-  // every twilight row to be tappable.
-  const valueNode = hasDetail ? (
-    <button
-      type="button"
-      className={`${valueClass} ${styles.valueButton}`}
-      title={tooltip}
-      aria-expanded={open}
-      onClick={() => setOpen((v) => !v)}
-    >
-      {item.value}
-      {item.deltaLabel && <span className={styles.deltaBadge}>{item.deltaLabel}</span>}
-    </button>
-  ) : (
-    <span className={valueClass} title={tooltip}>
-      {item.value}
-    </span>
+  const content = (
+    <>
+      <span className={styles.label}>
+        {item.dot && <span className={`${styles.dot} ${styles[item.dot]}`} />}
+        {item.label}
+      </span>
+      <span className={valueClass}>
+        {item.value}
+        {item.deltaLabel && <span className={styles.deltaBadge}>{item.deltaLabel}</span>}
+      </span>
+    </>
   );
 
   return (
@@ -384,12 +402,35 @@ function PhaseRow({ item, hoverTitle }: PhaseRowProps) {
       data-state={item.state}
       aria-current={item.state === 'current' ? 'time' : undefined}
     >
-      <span className={styles.label} title={hoverTitle}>
-        {item.dot && <span className={`${styles.dot} ${styles[item.dot]}`} />}
-        {item.label}
-      </span>
-      {valueNode}
-      {showDetail && <span className={styles.detailLine}>{detail}</span>}
+      {goTo ? (
+        <button
+          type="button"
+          className={styles.go}
+          title={hoverTitle}
+          aria-label={`Go to ${item.label}, ${item.value}`}
+          data-minute={minutesInZone(goTo, zone)}
+          onClick={() => onSelectInstant(goTo)}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={styles.go} title={hoverTitle}>
+          {content}
+        </div>
+      )}
+      {detail && (
+        <button
+          type="button"
+          className={styles.info}
+          title={detail}
+          aria-label={`About ${item.label}`}
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span aria-hidden="true">i</span>
+        </button>
+      )}
+      {open && detail && <span className={styles.detailLine}>{detail}</span>}
     </div>
   );
 }

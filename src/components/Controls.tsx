@@ -5,7 +5,7 @@
 // Top-floating bar with:
 //   - Brand label
 //   - Date input + preset buttons (Today / Tomorrow / +7 days)
-//   - Time-of-day slider (0–1439 minutes) with live indicator dot
+//   - The time control, as children
 //   - Display-mode selector
 //
 // "Today" here means "today in the pinned location's timezone", not the
@@ -13,6 +13,7 @@
 // still gets the correct *Tokyo* date when they hit "Today". The pinned-zone
 // is passed in so we can compute that.
 
+import type { ReactNode } from 'react';
 import { DISPLAY_MODES, type DisplayMode } from '../types';
 import styles from './Controls.module.css';
 import { isoDateInZone } from '../util/zoneDate';
@@ -30,24 +31,9 @@ type ControlsProps = {
    * is overridden.
    */
   hideDisplayMode?: boolean;
-  // ── Time slider ──────────────────────────────────────────────────────────
-  /** Current time of day in minutes (0–1439). */
-  timeMinutes: number;
-  /** Called when the user drags the slider. */
-  onTimeMinutesChange: (minutes: number) => void;
-  /** True while the shown time follows the clock. */
-  isLive: boolean;
-  /** Return to the current time. */
-  onNow: () => void;
+  /** The time control. */
+  children: ReactNode;
 };
-
-function minutesToLabel(minutes: number): string {
-  const h = Math.floor(minutes / 60)
-    .toString()
-    .padStart(2, '0');
-  const m = (minutes % 60).toString().padStart(2, '0');
-  return `${h}:${m}`;
-}
 
 export default function Controls({
   date,
@@ -56,10 +42,7 @@ export default function Controls({
   onDisplayModeChange,
   pinZone,
   hideDisplayMode,
-  timeMinutes,
-  onTimeMinutesChange,
-  isLive,
-  onNow,
+  children,
 }: ControlsProps) {
   // Computed on every render so a tab that stays open past midnight does not
   // keep yesterday's "today".
@@ -109,31 +92,7 @@ export default function Controls({
         ))}
       </div>
 
-      <div className={styles.group}>
-        <label className={styles.label} htmlFor="solux-time">
-          Time
-        </label>
-        <span className={styles.liveDot} title={isLive ? 'Live' : 'Manual'} data-live={isLive} />
-        <input
-          id="solux-time"
-          type="range"
-          min={0}
-          max={1439}
-          step={1}
-          value={timeMinutes}
-          onChange={(e) => onTimeMinutesChange(Number(e.target.value))}
-          className={styles.timeSlider}
-          aria-valuetext={minutesToLabel(timeMinutes)}
-        />
-        <span className={styles.timeLabel} data-testid="time-label">
-          {minutesToLabel(timeMinutes)}
-        </span>
-        {!isLive && (
-          <button type="button" className={styles.preset} onClick={onNow}>
-            Now
-          </button>
-        )}
-      </div>
+      {children}
 
       {!hideDisplayMode && (
         <div className={styles.group}>

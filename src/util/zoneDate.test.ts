@@ -6,6 +6,7 @@ import {
   isoDateInZone,
   minutesInZone,
   zonedTimeToUtc,
+  instantAtMinute,
 } from './zoneDate';
 
 // Fixed reference instant: 2024-06-21 12:00:00 UTC
@@ -133,6 +134,18 @@ describe('zonedTimeToUtc at a DST change on midnight', () => {
     );
     expect(zonedTimeToUtc('2025-10-26', 0, 0, 'Atlantic/Azores').toISOString()).toBe(
       '2025-10-26T00:00:00.000Z',
+    );
+  });
+});
+
+describe('instantAtMinute', () => {
+  it('keeps the clock time on a day when the clock changes', () => {
+    // 25 October 2026: Bucharest goes from UTC+3 to UTC+2 at 04:00.
+    expect(instantAtMinute('2026-10-25', 720, 'Europe/Bucharest').toISOString()).toBe(
+      '2026-10-25T10:00:00.000Z',
+    );
+    expect(instantAtMinute('2026-10-25', 60, 'Europe/Bucharest').toISOString()).toBe(
+      '2026-10-24T22:00:00.000Z',
     );
   });
 });
