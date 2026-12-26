@@ -47,6 +47,55 @@ test('Escape closes the list and the clear button empties the box', async ({ pag
   await expect(box(page)).toBeFocused();
 });
 
+for (const cancel of ['Escape', 'Tab']) {
+  test(`${cancel} cancels a selection that waits for the answer`, async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/photon.komoot.io/**', async (route) => {
+      await held;
+      await route.fallback();
+    });
+    const asked = page.waitForRequest('**/photon.komoot.io/**');
+    await box(page).fill('london');
+    await box(page).press('Enter');
+    await box(page).press(cancel);
+    await asked;
+    const answered = page.waitForResponse('**/photon.komoot.io/**');
+    answer();
+    await answered;
+    await page.waitForTimeout(300);
+    expect(await storedPin(page)).toBeNull();
+    // Tab goes to the clear button of the box, so only Escape closes the list.
+    await expect(options(page)).toHaveCount(cancel === 'Escape' ? 0 : 2);
+  });
+}
+
+test('the arrow keys keep the selected place in view', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.route('**/photon.komoot.io/**', (route) =>
+    route.fulfill({
+      json: {
+        features: [1, 2, 3, 4, 5, 6].map((n) => ({
+          properties: { osm_type: 'N', osm_id: n, osm_value: 'park', name: `Park ${n}` },
+          geometry: { coordinates: [n, n] },
+        })),
+      },
+    }),
+  );
+  await box(page).fill('park');
+  await expect(options(page)).toHaveCount(6);
+  await box(page).press('ArrowUp');
+  await expect(options(page).last()).toHaveAttribute('aria-selected', 'true');
+  await expect(options(page).last()).toBeInViewport({ ratio: 0.9 });
+  await box(page).press('ArrowDown');
+  await expect(options(page).first()).toBeInViewport({ ratio: 0.9 });
+});
+
+test('says what the place search sends, before the user types', async ({ page }) => {
+  await box(page).click();
+  await expect(page.getByText(/sends your text and the approximate map position/)).toBeVisible();
+});
+
 test('says when no place is found', async ({ page }) => {
   await page.route('**/photon.komoot.io/**', (route) => route.fulfill({ json: { features: [] } }));
   await box(page).fill('zzzz');
@@ -57,7 +106,7 @@ test('falls back to an explicit Nominatim search', async ({ page }) => {
   await page.route('**/photon.komoot.io/**', (route) => route.abort());
   await box(page).fill('london');
   await expect(
-    page.getByText('Suggestions are not available. Press Enter to search.'),
+    page.getByText('Suggestions are not available. Press Enter to search with Nominatim.'),
   ).toBeVisible();
   expect(nominatimCalls).toBe(0);
   await box(page).press('Enter');
@@ -70,7 +119,7 @@ test('falls back to an explicit Nominatim search', async ({ page }) => {
   await box(page).fill('paris');
   await expect(page.getByText(/Press Enter to search/)).toBeVisible();
   await box(page).press('Enter');
-  await expect(page.getByText('Search failed. Try again.')).toBeVisible();
+  await expect(page.getByText('Search failed. Try again in one minute.')).toBeVisible();
 });
 
 test('remembers the last places on this device', async ({ page }) => {

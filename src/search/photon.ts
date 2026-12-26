@@ -1,28 +1,22 @@
 // Photon is an OSM geocoder made for search while the user types.
 // https://photon.komoot.io/ - fair use, no uptime guarantee.
 
+import { isLatLng } from '../storage/prefs';
 import type { LatLng } from '../types';
 import type { Place } from './types';
 
 const ENDPOINT = 'https://photon.komoot.io/api/';
 
-type Properties = Partial<
-  Record<
-    | 'osm_type'
-    | 'osm_value'
-    | 'type'
-    | 'name'
-    | 'street'
-    | 'housenumber'
-    | 'city'
-    | 'county'
-    | 'state'
-    | 'country',
-    string
-  >
-> & { osm_id?: number };
+type Texts = Partial<Record<string, string>>;
 
-function kindLabel(p: Properties): string | undefined {
+/** Only the text values. Anything else from the server is not safe to show. */
+function textsOf(properties: unknown): Texts {
+  return Object.fromEntries(
+    Object.entries(properties ?? {}).filter(([, value]) => typeof value === 'string'),
+  );
+}
+
+function kindLabel(p: Texts): string | undefined {
   // "yes" and "administrative" are OSM bookkeeping and say nothing to a reader.
   const vague = !p.osm_value || p.osm_value === 'yes' || p.osm_value === 'administrative';
   const kind = (vague ? p.type : p.osm_value)?.replaceAll('_', ' ');
@@ -35,16 +29,17 @@ export function parsePhoton(raw: unknown): Place[] {
 
   const places = new Map<string, Place>();
   for (const feature of features) {
-    const p = (feature?.properties ?? {}) as Properties;
-    const [lng, lat] = feature?.geometry?.coordinates ?? [];
+    const p = textsOf(feature?.properties);
+    const position: unknown = feature?.geometry?.coordinates;
+    const at = Array.isArray(position) && { lat: position[1], lng: position[0] };
     const name = p.name ?? [p.street, p.housenumber].filter(Boolean).join(' ');
-    if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (!name || !isLatLng(at)) continue;
 
-    const id = `osm:${p.osm_type}${p.osm_id}`;
+    const id = `osm:${p.osm_type}${feature.properties.osm_id ?? position}`;
     if (places.has(id)) continue;
     const area = [p.city, p.county, p.state].find((a) => a && a !== name);
     const detail = [kindLabel(p), area, p.country].filter(Boolean).join(', ');
-    places.set(id, { id, name, detail, at: { lat, lng } });
+    places.set(id, { id, name, detail, at });
   }
   return [...places.values()];
 }

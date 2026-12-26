@@ -1,7 +1,7 @@
 // Place search: suggestions while the user types, the last places, pasted
 // coordinates, and the current location.
 
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { usePlaceSearch, type SearchState } from '../hooks/usePlaceSearch';
 import { addRecent, clearRecent, loadRecent } from '../search/recent';
 import type { Place } from '../search/types';
@@ -13,8 +13,9 @@ const GEO_SUPPORTED = typeof navigator !== 'undefined' && 'geolocation' in navig
 const STATUS_TEXT: Partial<Record<SearchState['status'], string>> = {
   loading: 'Searching…',
   empty: 'No places found',
-  error: 'Search failed. Try again.',
-  enter_only: 'Suggestions are not available. Press Enter to search.',
+  error: 'Search failed. Try again in one minute.',
+  bad_coords: 'These are not valid coordinates. Example: 44.4094, 26.1050',
+  enter_only: 'Suggestions are not available. Press Enter to search with Nominatim.',
 };
 
 type Props = {
@@ -42,12 +43,22 @@ export default function SearchBox({ onPin, near }: Props) {
   const statusText = STATUS_TEXT[status];
   const expanded = open && (shown.length > 0 || statusText !== undefined);
 
+  useEffect(() => {
+    if (active < 0) return;
+    document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, listId]);
+
+  const close = () => {
+    setOpen(false);
+    setActive(-1);
+    pickFirst(null);
+  };
+
   const choose = (place: Place) => {
     setText(place.name);
     setSearching(false);
-    setOpen(false);
-    setActive(-1);
-    setRecent(addRecent(place));
+    close();
+    setRecent(addRecent(recent, place));
     onPin(place.at);
   };
 
@@ -70,8 +81,7 @@ export default function SearchBox({ onPin, near }: Props) {
       );
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      setOpen(false);
-      setActive(-1);
+      close();
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (expanded && active >= 0) choose(shown[active]);
@@ -102,9 +112,8 @@ export default function SearchBox({ onPin, near }: Props) {
       <div
         className={styles.inputWrap}
         onBlur={(e) => {
-          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-          setOpen(false);
-          setActive(-1);
+          pickFirst(null);
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) close();
         }}
       >
         <input
@@ -140,10 +149,10 @@ export default function SearchBox({ onPin, near }: Props) {
             ×
           </button>
         )}
-        {expanded && (
+        {open && (
           // Keep the focus in the box while the user presses in the list.
           <div className={styles.dropdown} onMouseDown={(e) => e.preventDefault()}>
-            {showRecent && (
+            {showRecent && recent.length > 0 && (
               <div className={styles.recentHead}>
                 <span>Recent</span>
                 <button
@@ -178,7 +187,10 @@ export default function SearchBox({ onPin, near }: Props) {
                 {statusText}
               </p>
             )}
-            {!showRecent && <p className={styles.credit}>Search: Photon, © OpenStreetMap</p>}
+            <p className={styles.credit}>
+              Place search sends your text and the approximate map position to Photon. Coordinates
+              stay on this device. Data © OpenStreetMap
+            </p>
           </div>
         )}
       </div>

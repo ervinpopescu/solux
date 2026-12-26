@@ -24,8 +24,9 @@ export function loadRecent(): Place[] {
   }
 }
 
-export function addRecent(place: Place): Place[] {
-  const next = [place, ...loadRecent().filter((p) => p.id !== place.id)].slice(0, MAX_RECENT);
+/** `recent` with `place` in front. The caller keeps the list if storage fails. */
+export function addRecent(recent: Place[], place: Place): Place[] {
+  const next = [place, ...recent.filter((p) => p.id !== place.id)].slice(0, MAX_RECENT);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {

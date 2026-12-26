@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { parseCoords } from '../search/coords';
+import { isCoordLike, parseCoords } from '../search/coords';
 import type { Place } from '../search/types';
 import type { LatLng } from '../types';
 
@@ -9,7 +9,7 @@ const TIMEOUT_MS = 6000;
 
 export type SearchState = {
   /** `enter_only`: suggestions failed, so the user must press Enter to search. */
-  status: 'idle' | 'loading' | 'ready' | 'empty' | 'error' | 'enter_only';
+  status: 'idle' | 'loading' | 'ready' | 'empty' | 'error' | 'enter_only' | 'bad_coords';
   places: Place[];
 };
 
@@ -30,20 +30,24 @@ function coordPlace(at: LatLng): Place {
 /**
  * Suggestions for `query` while the user types. `submit` does an explicit
  * search with the fallback server. `pickFirst` hands over the first result of the
- * open request, unless the query changes first. `near` is read when a request
- * starts.
+ * open request, unless the query changes first; `null` cancels that. `near` is
+ * read when a request starts.
  */
 export function usePlaceSearch(
   query: string,
   near: () => LatLng | null,
-): SearchState & { submit: () => void; pickFirst: (onPick: (place: Place) => void) => void } {
+): SearchState & {
+  submit: () => void;
+  pickFirst: (onPick: ((place: Place) => void) | null) => void;
+} {
   const q = query.trim();
   const [answer, setAnswer] = useState<{ q: string; state: SearchState } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const pickRef = useRef<((place: Place) => void) | null>(null);
 
   const coords = useMemo(() => parseCoords(q), [q]);
-  const active = q.length >= MIN_CHARS && !coords;
+  const badCoords = !coords && isCoordLike(q);
+  const active = q.length >= MIN_CHARS && !coords && !badCoords;
 
   const run = useCallback(
     async (
@@ -100,11 +104,12 @@ export function usePlaceSearch(
 
   let state: SearchState;
   if (coords) state = { status: 'ready', places: [coordPlace(coords)] };
+  else if (badCoords) state = { status: 'bad_coords', places: [] };
   else if (!active) state = IDLE;
   else if (answer?.q === q) state = answer.state;
   else state = { status: 'loading', places: [] };
 
-  const pickFirst = useCallback((onPick: (place: Place) => void) => {
+  const pickFirst = useCallback((onPick: ((place: Place) => void) | null) => {
     pickRef.current = onPick;
   }, []);
 

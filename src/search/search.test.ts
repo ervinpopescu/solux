@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseCoords } from './coords';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isCoordLike, parseCoords } from './coords';
 import { parseNominatim } from './nominatim';
 import { parsePhoton, searchPhoton } from './photon';
 import { addRecent, clearRecent, loadRecent } from './recent';
@@ -86,6 +86,28 @@ describe('parsePhoton', () => {
     expect(parsePhoton(raw)).toHaveLength(1);
   });
 
+  it.each([
+    ['a latitude out of range', feature({ osm_id: 2, name: 'B' }, [10, 95])],
+    ['a longitude out of range', feature({ osm_id: 2, name: 'B' }, [181, 10])],
+    ['coordinates that are not a list', feature({ osm_id: 2, name: 'B' }, 5)],
+    ['coordinates that are text', feature({ osm_id: 2, name: 'B' }, ['10', '20'])],
+    ['a name that is not text', feature({ osm_id: 2, name: { en: 'B' } })],
+    ['a feature that is not an object', 7],
+  ])('drops only the bad entry: %s', (_, bad) => {
+    const good = feature({ osm_type: 'N', osm_id: 1, osm_value: 'park', name: 'A' });
+    expect(parsePhoton({ features: [bad, good] }).map((p) => p.name)).toEqual(['A']);
+  });
+
+  it('ignores details that are not text, and keeps places that have no id', () => {
+    const raw = {
+      features: [
+        feature({ osm_value: 5, name: 'A', city: {}, country: 'Romania' }, [1, 2]),
+        feature({ name: 'B' }, [3, 4]),
+      ],
+    };
+    expect(parsePhoton(raw)).toMatchObject([{ name: 'A', detail: 'Romania' }, { name: 'B' }]);
+  });
+
   it.each([null, {}, { features: 'x' }, []])('gives nothing for a malformed body %#', (raw) => {
     expect(parsePhoton(raw)).toEqual([]);
   });
@@ -127,6 +149,101 @@ describe('parseNominatim', () => {
   });
 });
 
+describe('parseNominatim with bad positions', () => {
+  it.each([
+    ['12garbage', '0'],
+    ['95', '0'],
+    ['0', '-181'],
+    ['', '0'],
+    [null, '0'],
+    [[5], '0'],
+  ])('drops lat %j, lon %j', (lat, lon) => {
+    const good = { place_id: 1, display_name: 'Good', lat: '1', lon: '2' };
+    const bad = { place_id: 2, display_name: 'Bad', lat, lon };
+    expect(parseNominatim([bad, 7, null, good]).map((p) => p.name)).toEqual(['Good']);
+  });
+});
+
+describe('searchNominatim', () => {
+  let sentAt: number[];
+  let status: number;
+  // A fresh copy for each test, because the module remembers the last request.
+  let searchNominatim: typeof import('./nominatim').searchNominatim;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    ({ searchNominatim } = await import('./nominatim'));
+    vi.useFakeTimers();
+    sentAt = [];
+    status = 200;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        sentAt.push(Date.now());
+        return { ok: status === 200, status, json: async () => [] };
+      }),
+    );
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const search = (signal = new AbortController().signal) =>
+    searchNominatim('x', signal).then(
+      () => 'ok',
+      (e: Error) => e.message,
+    );
+
+  it('sends at most one request each second', async () => {
+    const all = Promise.all([search(), search(), search()]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await all).toEqual(['ok', 'ok', 'ok']);
+    expect(sentAt).toHaveLength(3);
+    expect(sentAt[1] - sentAt[0]).toBeGreaterThanOrEqual(1000);
+    expect(sentAt[2] - sentAt[1]).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('does not send a search that was cancelled while it waited', async () => {
+    const second = new AbortController();
+    const all = Promise.all([search(), search(second.signal)]);
+    second.abort();
+    await vi.advanceTimersByTimeAsync(5000);
+    await all;
+    expect(sentAt).toHaveLength(1);
+  });
+
+  it('sends nothing for one minute after the server says 429', async () => {
+    status = 429;
+    expect(await search()).toContain('429');
+    status = 200;
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(await search()).not.toBe('ok');
+    expect(sentAt).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await search()).toBe('ok');
+    expect(sentAt).toHaveLength(2);
+  });
+});
+
+describe('isCoordLike', () => {
+  it.each([
+    '95, 10',
+    '44,4094',
+    '44.4094',
+    '44.4094, ',
+    '95 N 10 E',
+    'N 95.5, E 10.2',
+    '44,4094,26,1050',
+    '44\u00b024\'33"N 26\u00b006\'18"E',
+  ])('keeps "%s" on the device', (text) => expect(isCoordLike(text)).toBe(true));
+
+  it.each(['London', 'SE1 9SE', 'N1 9', '110 00', '90210', '10 Main Street, 5', 'Route 66', '1st'])(
+    'lets "%s" go to the place search',
+    (text) => expect(isCoordLike(text)).toBe(false),
+  );
+});
+
 describe('parseCoords', () => {
   it.each([
     ['44.4094, 26.1050', 44.4094, 26.105],
@@ -135,12 +252,25 @@ describe('parseCoords', () => {
     ['44.4094° N, 26.1050° E', 44.4094, 26.105],
     ['33.9 S, 18.4 E', -33.9, 18.4],
     ['-33.9,18.4', -33.9, 18.4],
+    ['44.4094; 26.1050', 44.4094, 26.105],
+    ['44,4094; 26,1050', 44.4094, 26.105],
+    ['44,4094 26,1050', 44.4094, 26.105],
+    ['44,4094, 26,1050', 44.4094, 26.105],
+    ['33,9 S; 18,4 E', -33.9, 18.4],
+    ['44,26', 44, 26],
   ])('%s', (text, lat, lng) => expect(parseCoords(text)).toEqual({ lat, lng }));
 
-  it.each(['91, 0', '0, 181', '10 Main Street 5', '2026-12-26', '44.4', '', '-33.9 S, 18.4 E'])(
-    'rejects "%s"',
-    (text) => expect(parseCoords(text)).toBeNull(),
-  );
+  it.each([
+    '91, 0',
+    '0, 181',
+    '44,4094,26,1050',
+    '95,5; 10,2',
+    '10 Main Street 5',
+    '2026-12-26',
+    '44.4',
+    '',
+    '-33.9 S, 18.4 E',
+  ])('rejects "%s"', (text) => expect(parseCoords(text)).toBeNull());
 });
 
 describe('recent places', () => {
@@ -153,11 +283,21 @@ describe('recent places', () => {
   });
 
   it('keeps the last 5, newest first, with no duplicates', () => {
-    for (let n = 1; n <= 6; n++) addRecent(place(n));
-    addRecent(place(4));
+    let list: Place[] = [];
+    for (const n of [1, 2, 3, 4, 5, 6, 4]) list = addRecent(list, place(n));
+    expect(list).toEqual(loadRecent());
     expect(loadRecent().map((p) => p.name)).toEqual(['P4', 'P6', 'P5', 'P3', 'P2']);
     clearRecent();
     expect(loadRecent()).toEqual([]);
+  });
+
+  it('keeps the places in memory when the storage is full', () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    const list = addRecent(addRecent([], place(1)), place(2));
+    full.mockRestore();
+    expect(list.map((p) => p.name)).toEqual(['P2', 'P1']);
   });
 
   it.each(['{bad', '{}', '[{"id":1}]', '[{"id":"a","name":"b","detail":"","at":{"lat":99}}]'])(

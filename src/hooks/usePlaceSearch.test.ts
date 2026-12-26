@@ -109,6 +109,26 @@ describe('usePlaceSearch', () => {
     expect(pick).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'Newest' }));
   });
 
+  it('forgets the queued selection when the user cancels it', async () => {
+    const pick = vi.fn();
+    const { result } = setup('london');
+    act(() => result.current.pickFirst(pick));
+    act(() => result.current.pickFirst(null));
+    await wait(250);
+    replies[0].resolve(photon('London'));
+    await wait(0);
+    expect(result.current.status).toBe('ready');
+    expect(pick).not.toHaveBeenCalled();
+  });
+
+  it('keeps bad coordinates on the device', async () => {
+    const { result } = setup('95, 10');
+    act(() => result.current.submit());
+    await wait(1000);
+    expect(replies).toHaveLength(0);
+    expect(result.current.status).toBe('bad_coords');
+  });
+
   it('gives up on a silent Photon', async () => {
     const { result } = setup('london');
     await wait(250 + 6000);
