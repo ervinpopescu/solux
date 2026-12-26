@@ -17,7 +17,7 @@
 //     are NOT converted to your local clock."
 //   - Per-row `title` tooltips re-state the zone for hover-reassurance.
 
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import type { LatLng, SolarTimes, TimeWindow } from '../types';
 import {
   addDays,
@@ -31,9 +31,14 @@ import { computeSolarTimes, isoDateToNoonUtc } from '../solar/calc';
 import { toneAt } from '../solar/dayPhases';
 import { PHASE_LABELS, phaseSentence, phaseStatus } from '../solar/phases';
 import { UTC_FALLBACK } from '../timezone/lookup';
-import { tallestObstruction } from '../buildings/tallest';
 import type { HorizonState } from '../hooks/useHorizon';
 import styles from './SolarInfo.module.css';
+
+// Needed only after the building data arrives. Without a catch, a failed chunk
+// unmounts the app.
+const BuildingsSummary = lazy(() =>
+  import('./BuildingsSummary').catch(() => ({ default: () => <></> })),
+);
 
 type SolarInfoProps = {
   times: SolarTimes | null;
@@ -57,12 +62,6 @@ type SolarInfoProps = {
   /** Building-aware horizon state from `useHorizon`. */
   horizon?: HorizonState;
 };
-
-/** Compass octant label for an azimuth angle. */
-function compassOctant(deg: number): string {
-  const labels = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  return labels[Math.round((deg % 360) / 45) % 8];
-}
 
 // Pretty-print a number with a fixed sign of digits. Lat/lng → 4 decimals
 // (≈11 m), which is plenty for a user-readable label without taking up too
@@ -453,11 +452,6 @@ function PhaseRow({ item, zone, hoverTitle, onSelectInstant }: PhaseRowProps) {
 // main list have already been replaced with their effective values.
 
 function BuildingsStatus({ horizon }: { horizon: HorizonState }) {
-  const tallest = useMemo(
-    () => (horizon.profile ? tallestObstruction(horizon.profile) : null),
-    [horizon.profile],
-  );
-
   if (horizon.status === 'idle') return null;
 
   if (horizon.status === 'loading') {
@@ -477,40 +471,9 @@ function BuildingsStatus({ horizon }: { horizon: HorizonState }) {
     );
   }
 
-  // ready
-  const p = horizon.profile!;
-
-  // When the pin is inside a forest polygon, show a specific notice instead of
-  // the generic obstruction summary to disclose that the overhead canopy
-  // cover is not modeled.
-  if (p.insideForest) {
-    return (
-      <div className={styles.buildingsStatus}>
-        Pin is inside a forest — overhead canopy cover is not modeled.
-      </div>
-    );
-  }
-
-  // Build a human-readable obstruction summary.
-  // Plural/singular handled inline to avoid a helper that's used once.
-  const bLabel = p.buildingCount === 1 ? '1 building' : `${p.buildingCount} buildings`;
-  const tLabel = p.treeCount === 1 ? '1 tree' : `${p.treeCount} trees`;
-  const obstructionSummary =
-    [p.buildingCount > 0 && bLabel, p.treeCount > 0 && tLabel].filter(Boolean).join(', ') ||
-    'no nearby obstructions';
-
   return (
-    <div className={styles.buildingsStatus}>
-      Adjusted for <strong>{obstructionSummary}</strong> ({(p.radiusMeters / 1000).toFixed(0)} km
-      radius)
-      {tallest && (
-        <>
-          {' '}
-          · tallest obstruction <strong>{tallest.altitudeDeg.toFixed(1)}°</strong> to the{' '}
-          <strong>{compassOctant(tallest.azimuthDeg)}</strong>
-        </>
-      )}
-      .
-    </div>
+    <Suspense fallback={null}>
+      <BuildingsSummary profile={horizon.profile!} />
+    </Suspense>
   );
 }

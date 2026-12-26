@@ -2,9 +2,9 @@
 // coordinates, and the current location.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { usePlaceSearch, type SearchState } from '../hooks/usePlaceSearch';
+import { usePlaceSearch } from '../hooks/usePlaceSearch';
 import { addRecent, clearRecent, loadRecent } from '../search/recent';
-import type { Place } from '../search/types';
+import type { Place, SearchState } from '../search/types';
 import type { LatLng } from '../types';
 import styles from './SearchBox.module.css';
 

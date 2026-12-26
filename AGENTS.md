@@ -51,9 +51,12 @@ src/
   timezone/lookup.ts    packed offline zone table → IANA zone string
   storage/prefs.ts      typed localStorage adapter; drops a stored date in the past
   search/
-    photon.ts           suggestions (loaded on first use)
-    nominatim.ts        explicit search, only on Enter when Photon fails
-    coords.ts           pasted coordinates → LatLng
+    lookup.ts           one search: coordinates, else a server (loaded on first use)
+    photon.ts           suggestions
+    nominatim.ts        explicit search, only on Enter when Photon fails; at most
+                        one request each second, and a pause after a 429
+    coords.ts           coordinates in many formats → LatLng; text that looks like
+                        coordinates never goes to a server
     recent.ts           last places in localStorage
   util/zoneDate.ts      Intl.DateTimeFormat helpers (isoDateInZone, formatTimeInZone, …)
   buildings/
@@ -77,6 +80,7 @@ src/
     MapLibreView.tsx    MapLibre GL JS map, click-to-pin, camera padding, 3D buildings &
                         ground shadows
     MapLibreView.module.css
+    pinFraming.ts       camera padding; keeps a visible pin visible after a resize
     arcGeometry.ts      Pure functions: sun→XYZ, phase classification, arc samples
     arcGeometry.test.ts
     shadowGeometry.ts   Shadow footprint & static extrusion mesh geometry
@@ -95,6 +99,7 @@ src/
     TimeControl.tsx     time field, day strip, Now button
     TimeRuler.tsx       ruler for exact minutes (lazy; pointer only)
     SearchBox.tsx       place search combobox + current location
+    BuildingsSummary.tsx what the times were adjusted for (lazy)
     SolarInfo.tsx       phase list with TZ disclosure + building-adjusted values
   App.tsx               orchestrates all hooks and fills the Shell
 ```
@@ -145,6 +150,10 @@ CSS.
 The time follows the clock at the pin until the user selects one, and holds it
 until they press **Now**. An empty stored date means "today at the pin". A
 stored date in the past becomes empty on the next visit.
+
+`App` makes one instant (`at`) from the date and the time, and all views read
+it. Do not resolve a clock time again in a view: on the day when clocks go back
+it occurs two times. Add days with `addDays`, not with 24 hours.
 
 **First load**
 The first sun times must not wait for the map. Load code that the first view

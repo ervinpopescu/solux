@@ -3,21 +3,14 @@
 // screen readers use that one; the ruler is a pointer-only extra.
 
 import { lazy, Suspense, useRef, useState } from 'react';
-import type { DayBand, Tone } from '../solar/dayPhases';
+import type { DayBand } from '../solar/dayPhases';
+import { LIGHT_LABELS } from '../solar/phases';
 import { minutesToText, parseTimeText } from '../util/timeText';
 import styles from './TimeControl.module.css';
 
 // An extra to the strip, so it does not delay the first sun times. Without a
 // catch, a failed chunk unmounts the app.
 const TimeRuler = lazy(() => import('./TimeRuler').catch(() => ({ default: () => <></> })));
-
-const TONE_LABELS: Record<Tone, string> = {
-  night: 'night',
-  blue: 'blue hour',
-  golden: 'golden hour',
-  soft: 'soft light',
-  day: 'daylight',
-};
 
 type TimeControlProps = {
   /** Shown time in minutes since midnight at the pin. */
@@ -99,7 +92,7 @@ export default function TimeControl({
             onSelect(next, Math.abs(next - minutes) === 1 ? next - minutes : 0);
           }}
           aria-label="Time of day"
-          aria-valuetext={tone ? `${text}, ${TONE_LABELS[tone]}` : text}
+          aria-valuetext={tone ? `${text}, ${LIGHT_LABELS[tone].toLowerCase()}` : text}
         />
       </div>
 

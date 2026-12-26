@@ -77,7 +77,7 @@ function waitText(ms: number): string {
   return min === 0 ? `${h} h` : `${h} h ${min} min`;
 }
 
-const LIGHT_LABELS: Record<Tone, string> = {
+export const LIGHT_LABELS: Record<Tone, string> = {
   night: 'Night',
   blue: 'Blue hour',
   golden: 'Golden hour',
