@@ -155,3 +155,22 @@ describe('sunrise and sunset with no obstructions', () => {
     expect(offsets).toEqual([]);
   });
 });
+
+describe('upper edge above the horizon', () => {
+  // 56 N at the December solstice: the upper edge peaks at 10.912 degrees.
+  const pin: LatLng = { lat: 56, lng: 0 };
+  const geom = computeSolarTimes(pin, isoDateToNoonUtc('2024-12-21'));
+  const behindSkyline = (deg: number) => {
+    const profile = flatProfile(pin);
+    profile.bucketsRad.fill((deg * Math.PI) / 180);
+    return applyHorizonToSolarTimes(pin, geom, profile);
+  };
+
+  it('adds only the radius of the sun, not the horizon correction', () => {
+    const hidden = behindSkyline(10.952);
+    expect(hidden.sunrise).toBeNull();
+    expect(hidden.sunset).toBeNull();
+    expect(hidden.solarNoon).toBeNull();
+    expect(behindSkyline(10.87).solarNoon).not.toBeNull();
+  });
+});
