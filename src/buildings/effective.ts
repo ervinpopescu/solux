@@ -20,6 +20,15 @@
 import * as SunCalc from 'suncalc';
 import type { HorizonProfile, LatLng, SolarTimes, TimeWindow } from '../types';
 import { obstructionAtSunAzimuth } from './horizon';
+import { apparentToGeometricAltitude } from '../solar/exposure';
+
+/**
+ * Sunrise and sunset are the moments the sun's UPPER edge crosses the horizon,
+ * with its centre at -0.833 degrees. SunCalc's position gives the centre,
+ * already raised by its horizon refraction. This is the rest of that 0.833.
+ * Without it a flat horizon moves sunrise and sunset by about 3 minutes.
+ */
+const UPPER_LIMB_DEG = 0.833 + apparentToGeometricAltitude(0);
 
 /** Minutes scanned either side of the geometric event. */
 const SCAN_HALF_WINDOW_MIN = 240;
@@ -32,9 +41,9 @@ function isSunVisible(pin: LatLng, when: Date, profile: HorizonProfile): boolean
   const { altitude, azimuth } = SunCalc.getPosition(when, pin.lat, pin.lng);
   // SunCalc 2 reports degrees and compass bearings; the horizon profile uses
   // radians and the pre-v2 south-based azimuth convention.
-  const altitudeRad = (altitude * Math.PI) / 180;
+  const upperLimbRad = ((altitude + UPPER_LIMB_DEG) * Math.PI) / 180;
   const suncalcAzimuthRad = (azimuth * Math.PI) / 180 - Math.PI;
-  return altitudeRad > obstructionAtSunAzimuth(profile, suncalcAzimuthRad);
+  return upperLimbRad > obstructionAtSunAzimuth(profile, suncalcAzimuthRad);
 }
 
 /**

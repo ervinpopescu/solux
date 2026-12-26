@@ -136,3 +136,22 @@ describe('applyHorizonToSolarTimes', () => {
     expect(gh!.end.getTime()).toBe(geom.goldenHourMorning!.end.getTime());
   });
 });
+
+describe('sunrise and sunset with no obstructions', () => {
+  it('do not move from the geometric times', () => {
+    const offsets: string[] = [];
+    for (const lat of [-60, -33.9, 0, 44.4, 51.5, 65]) {
+      for (const date of ['2024-03-20', '2024-06-21', '2024-09-22', '2024-12-21']) {
+        const pin = { lat, lng: 26.1 };
+        const geom = computeSolarTimes(pin, isoDateToNoonUtc(date));
+        const result = applyHorizonToSolarTimes(pin, geom, flatProfile(pin));
+        for (const key of ['sunrise', 'sunset'] as const) {
+          if (!geom[key]) continue;
+          const seconds = ((result[key]?.getTime() ?? NaN) - geom[key].getTime()) / 1000;
+          if (!(Math.abs(seconds) <= 5)) offsets.push(`${lat} ${date} ${key} ${seconds}s`);
+        }
+      }
+    }
+    expect(offsets).toEqual([]);
+  });
+});
