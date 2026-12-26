@@ -39,4 +39,13 @@ describe('usePrefs', () => {
     const persisted = loadPrefs();
     expect(persisted.date).toBe('2025-01-02');
   });
+
+  it('ignores a date that is not in the calendar, such as a year with five digits', () => {
+    const { result } = renderHook(() => usePrefs());
+    act(() => result.current.setDate('2099-01-02'));
+    act(() => result.current.setDate('12026-01-02'));
+    expect(result.current.prefs.date).toBe('2099-01-02');
+    act(() => result.current.setDate(''));
+    expect(result.current.prefs.date).toBe('');
+  });
 });

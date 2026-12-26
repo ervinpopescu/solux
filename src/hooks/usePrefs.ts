@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PREFS, dropPastDate, loadPrefs, savePrefs } from '../storage/prefs';
 import { ianaZoneFor } from '../timezone/lookup';
 import type { LatLng, Prefs } from '../types';
-import { browserZone, isoDateInZone } from '../util/zoneDate';
+import { browserZone, isIsoDate, isoDateInZone } from '../util/zoneDate';
 
 export type PrefsApi = {
   prefs: Prefs;
@@ -41,7 +41,8 @@ export function usePrefs(): PrefsApi {
   }, []);
 
   const setDate = useCallback((iso: string) => {
-    setPrefs((p) => ({ ...p, date: iso }));
+    // A date field accepts a year with more than four digits. We do not.
+    if (iso === '' || isIsoDate(iso)) setPrefs((p) => ({ ...p, date: iso }));
   }, []);
 
   return { prefs, setPin, setDate };
