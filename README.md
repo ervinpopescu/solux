@@ -32,7 +32,7 @@ A map-driven golden hour calculator for photographers. Click anywhere on the map
 | UI | React 19 API on Preact 11 (`preact/compat`) |
 | Map | MapLibre GL JS 6 + OpenFreeMap (vector tiles, no API key) |
 | 3D / sun arc | Custom WebGL layer inside MapLibre |
-| Search | Photon, with Nominatim on Enter when Photon fails |
+| Search | Photon |
 | Solar math | SunCalc 2 |
 | Timezone | Packed offline zone table from tz-lookup |
 | Date formatting | Intl.DateTimeFormat |

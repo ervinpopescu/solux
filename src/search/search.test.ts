@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isCoordLike, parseCoords } from './coords';
-import { parseNominatim } from './nominatim';
+import { lookup } from './lookup';
 import { parsePhoton, searchPhoton } from './photon';
 import { addRecent, clearRecent, loadRecent } from './recent';
 import type { Place } from './types';
@@ -93,19 +93,19 @@ describe('parsePhoton', () => {
     ['coordinates that are text', feature({ osm_id: 2, name: 'B' }, ['10', '20'])],
     ['a name that is not text', feature({ osm_id: 2, name: { en: 'B' } })],
     ['a feature that is not an object', 7],
+    ['an id that is an object', feature({ osm_id: {}, name: 'B' })],
+    ['an id that has no text form', feature({ osm_id: Object.create(null), name: 'B' })],
+    ['no id', feature({ name: 'B' })],
   ])('drops only the bad entry: %s', (_, bad) => {
     const good = feature({ osm_type: 'N', osm_id: 1, osm_value: 'park', name: 'A' });
     expect(parsePhoton({ features: [bad, good] }).map((p) => p.name)).toEqual(['A']);
   });
 
-  it('ignores details that are not text, and keeps places that have no id', () => {
+  it('ignores details that are not text', () => {
     const raw = {
-      features: [
-        feature({ osm_value: 5, name: 'A', city: {}, country: 'Romania' }, [1, 2]),
-        feature({ name: 'B' }, [3, 4]),
-      ],
+      features: [feature({ osm_id: 1, osm_value: 5, name: 'A', city: {}, country: 'Romania' })],
     };
-    expect(parsePhoton(raw)).toMatchObject([{ name: 'A', detail: 'Romania' }, { name: 'B' }]);
+    expect(parsePhoton(raw)).toMatchObject([{ name: 'A', detail: 'Romania' }]);
   });
 
   it.each([null, {}, { features: 'x' }, []])('gives nothing for a malformed body %#', (raw) => {
@@ -132,97 +132,18 @@ describe('searchPhoton', () => {
   });
 });
 
-describe('parseNominatim', () => {
-  it('splits the long address into a name and an area', () => {
-    const raw = [
-      { place_id: 1, display_name: 'London, Greater London, England', lat: '51.5', lon: '-0.12' },
-      { place_id: 2, display_name: 'Bad', lat: 'x', lon: '0' },
-    ];
-    expect(parseNominatim(raw)).toEqual([
-      {
-        id: 'nominatim:1',
-        name: 'London',
-        detail: 'Greater London, England',
-        at: { lat: 51.5, lng: -0.12 },
-      },
-    ]);
-  });
-});
+describe('lookup', () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-describe('parseNominatim with bad positions', () => {
   it.each([
-    ['12garbage', '0'],
-    ['95', '0'],
-    ['0', '-181'],
-    ['', '0'],
-    [null, '0'],
-    [[5], '0'],
-  ])('drops lat %j, lon %j', (lat, lon) => {
-    const good = { place_id: 1, display_name: 'Good', lat: '1', lon: '2' };
-    const bad = { place_id: 2, display_name: 'Bad', lat, lon };
-    expect(parseNominatim([bad, 7, null, good]).map((p) => p.name)).toEqual(['Good']);
-  });
-});
-
-describe('searchNominatim', () => {
-  let sentAt: number[];
-  let status: number;
-  // A fresh copy for each test, because the module remembers the last request.
-  let searchNominatim: typeof import('./nominatim').searchNominatim;
-
-  beforeEach(async () => {
-    vi.resetModules();
-    ({ searchNominatim } = await import('./nominatim'));
-    vi.useFakeTimers();
-    sentAt = [];
-    status = 200;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        sentAt.push(Date.now());
-        return { ok: status === 200, status, json: async () => [] };
-      }),
-    );
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
-  const search = (signal = new AbortController().signal) =>
-    searchNominatim('x', signal).then(
-      () => 'ok',
-      (e: Error) => e.message,
-    );
-
-  it('sends at most one request each second', async () => {
-    const all = Promise.all([search(), search(), search()]);
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(await all).toEqual(['ok', 'ok', 'ok']);
-    expect(sentAt).toHaveLength(3);
-    expect(sentAt[1] - sentAt[0]).toBeGreaterThanOrEqual(1000);
-    expect(sentAt[2] - sentAt[1]).toBeGreaterThanOrEqual(1000);
-  });
-
-  it('does not send a search that was cancelled while it waited', async () => {
-    const second = new AbortController();
-    const all = Promise.all([search(), search(second.signal)]);
-    second.abort();
-    await vi.advanceTimersByTimeAsync(5000);
-    await all;
-    expect(sentAt).toHaveLength(1);
-  });
-
-  it('sends nothing for one minute after the server says 429', async () => {
-    status = 429;
-    expect(await search()).toContain('429');
-    status = 200;
-    await vi.advanceTimersByTimeAsync(59_000);
-    expect(await search()).not.toBe('ok');
-    expect(sentAt).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(await search()).toBe('ok');
-    expect(sentAt).toHaveLength(2);
+    ['geo:44.4,26.1?z=12', 'ready'],
+    ['geo:95,10?z=12', 'bad_coords'],
+  ])('answers "%s" on the device', async (q, status) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const answer = await lookup(q, null, new AbortController().signal);
+    expect(answer.status).toBe(status);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -239,6 +160,10 @@ describe('isCoordLike', () => {
     '\u221295.5, 10.2',
     'near 44.4094, 26.1050',
     '@44.4094,26.1050,15z',
+    'geo:95,10?z=12',
+    'geo:44.4',
+    'geo:Bucharest',
+    'geo:0,0?q=44.4,26.1',
     'N 95.5, E 10.2',
     '44,4094,26,1050',
     '44\u00b024\'33"N 26\u00b006\'18"E',
@@ -266,6 +191,10 @@ describe('parseCoords', () => {
     ['44,26', 44, 26],
     ['(44.4094, 26.1050)', 44.4094, 26.105],
     ['geo:44.4094,26.1050', 44.4094, 26.105],
+    ['geo:44.4,26.1?z=12', 44.4, 26.1],
+    ['geo:44.4,26.1;u=35', 44.4, 26.1],
+    ['GEO:-33.9,18.4,120;crs=wgs84', -33.9, 18.4],
+    ['geo:44,4;26,1', 44.4, 26.1],
     ['Lat: 44.4094, Lng: 26.1050', 44.4094, 26.105],
     ['\u221233.9, 18.4', -33.9, 18.4],
     ['44.4094\u00ba N, 26.1050\u00ba E', 44.4094, 26.105],
@@ -276,6 +205,8 @@ describe('parseCoords', () => {
     '0, 181',
     '44,4094,26,1050',
     '95,5; 10,2',
+    'geo:95,10?z=12',
+    'geo:0,0?q=Bucharest',
     '10 Main Street 5',
     '2026-12-26',
     '44.4',

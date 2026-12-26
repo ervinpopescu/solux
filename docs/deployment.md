@@ -39,7 +39,7 @@ The production `connect-src` list is in `archnet-cfg`
 
 | Host | Used for | Without it |
 | --- | --- | --- |
-| `https://photon.komoot.io` | Place suggestions while the user types | Search works only with Enter, through Nominatim |
+| `https://photon.komoot.io` | Place search | Place search does not work. Coordinates, recent places, current location and map taps still do |
 
 Deploy the header change **before** the Solux artifact that needs it.
 

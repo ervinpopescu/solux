@@ -51,12 +51,10 @@ src/
   timezone/lookup.ts    packed offline zone table → IANA zone string
   storage/prefs.ts      typed localStorage adapter; drops a stored date in the past
   search/
-    lookup.ts           one search: coordinates, else a server (loaded on first use)
+    lookup.ts           one search: coordinates, else Photon (loaded on first use)
     photon.ts           suggestions
-    nominatim.ts        explicit search, only on Enter when Photon fails; at most
-                        one request each second, and a pause after a 429
     coords.ts           coordinates in many formats → LatLng; text that looks like
-                        coordinates never goes to a server
+                        coordinates never goes to the server
     recent.ts           last places in localStorage
   util/zoneDate.ts      Intl.DateTimeFormat helpers (isoDateInZone, formatTimeInZone, …)
   buildings/
@@ -75,7 +73,7 @@ src/
     useTimeOfDay.ts     current minute in a requested IANA timezone
     useLiveTimeSelection.ts  follows the clock until the user selects a time;
                         goLive() goes back to the clock
-    usePlaceSearch.ts   search state: debounce, abort, fallback
+    usePlaceSearch.ts   search state: debounce, abort, retry
   map/
     MapLibreView.tsx    MapLibre GL JS map, click-to-pin, camera padding, 3D buildings &
                         ground shadows

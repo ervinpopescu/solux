@@ -33,9 +33,11 @@ export function parsePhoton(raw: unknown): Place[] {
     const position: unknown = feature?.geometry?.coordinates;
     const at = Array.isArray(position) && { lat: position[1], lng: position[0] };
     const name = p.name ?? [p.street, p.housenumber].filter(Boolean).join(' ');
-    if (!name || !isLatLng(at)) continue;
+    const osmId: unknown = feature?.properties?.osm_id;
+    if (!name || !isLatLng(at) || !(typeof osmId === 'number' || typeof osmId === 'string'))
+      continue;
 
-    const id = `osm:${p.osm_type}${feature.properties.osm_id ?? position}`;
+    const id = `osm:${p.osm_type}${osmId}`;
     if (places.has(id)) continue;
     const area = [p.city, p.county, p.state].find((a) => a && a !== name);
     const detail = [kindLabel(p), area, p.country].filter(Boolean).join(', ');

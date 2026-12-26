@@ -79,12 +79,12 @@ in the list. Building-adjusted times are used when they are available.
 - Photon (`https://photon.komoot.io/api/`) gives suggestions while the user types,
   from 2 characters and 250 ms after the last key. Places near the map center come
   first.
-- If Photon fails, the box says "Suggestions are not available. Press Enter to
-  search." Enter then sends one Nominatim request. Nominatim gets no requests while
-  the user types.
+- If Photon fails, the box says "Place search is not available. Press Enter to
+  try again." There is no second search server: the policy of Nominatim limits the
+  whole app to one request each second, and an app with no server cannot count that.
 - Each result has two lines: the name, then the kind and the area.
 - Arrow keys select, Enter opens, Escape closes. There is a clear button.
-- "No places found" and "Search failed. Try again." are shown.
+- "No places found" is shown.
 - An empty box shows the last 5 places, with a button to clear them. They stay on
   the device.
 - Pasted coordinates (`44.4094, 26.1050` or `44.4094 N, 26.1050 E`) give a pin

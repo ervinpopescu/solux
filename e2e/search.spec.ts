@@ -6,13 +6,14 @@ const options = (page: Page) => page.getByRole('listbox').getByRole('option');
 const storedPin = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem('solux:prefs:v1') ?? '{}').pin);
 
-let nominatimCalls: number;
+let otherSearches: number;
 
 test.beforeEach(async ({ page }) => {
   await mockNetwork(page);
-  nominatimCalls = 0;
+  otherSearches = 0;
   page.on('request', (r) => {
-    if (new URL(r.url()).hostname === 'nominatim.openstreetmap.org') nominatimCalls++;
+    const { hostname } = new URL(r.url());
+    if (/nominatim|geocod/.test(hostname)) otherSearches++;
   });
   await page.goto('/');
 });
@@ -27,7 +28,7 @@ test('arrow keys and Enter open a place', async ({ page }) => {
   await expect.poll(() => storedPin(page)).toEqual({ lat: -42.9, lng: 147.3 });
   await expect(options(page)).toHaveCount(0);
   await expect(box(page)).toHaveValue('London Lookout');
-  expect(nominatimCalls).toBe(0);
+  expect(otherSearches).toBe(0);
 });
 
 test('a fast Enter opens the first result when it arrives', async ({ page }) => {
@@ -102,24 +103,16 @@ test('says when no place is found', async ({ page }) => {
   await expect(page.getByText('No places found')).toBeVisible();
 });
 
-test('falls back to an explicit Nominatim search', async ({ page }) => {
+test('says when Photon fails, and asks it again on Enter', async ({ page }) => {
   await page.route('**/photon.komoot.io/**', (route) => route.abort());
   await box(page).fill('london');
-  await expect(
-    page.getByText('Suggestions are not available. Press Enter to search with Nominatim.'),
-  ).toBeVisible();
-  expect(nominatimCalls).toBe(0);
+  const failed = page.getByText('Place search is not available. Press Enter to try again.');
+  await expect(failed).toBeVisible();
+  await page.unroute('**/photon.komoot.io/**');
+  await mockNetwork(page);
   await box(page).press('Enter');
-  await expect(options(page)).toHaveCount(1);
-  expect(nominatimCalls).toBe(1);
-  await options(page).first().click();
-  await expect.poll(() => storedPin(page)).toEqual({ lat: 51.5074, lng: -0.1278 });
-
-  await page.route('**/nominatim.openstreetmap.org/**', (route) => route.abort());
-  await box(page).fill('paris');
-  await expect(page.getByText(/Press Enter to search/)).toBeVisible();
-  await box(page).press('Enter');
-  await expect(page.getByText('Search failed. Try again in one minute.')).toBeVisible();
+  await expect(options(page)).toHaveCount(2);
+  expect(otherSearches).toBe(0);
 });
 
 test('remembers the last places on this device', async ({ page }) => {

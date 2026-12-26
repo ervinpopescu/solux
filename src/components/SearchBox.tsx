@@ -13,9 +13,8 @@ const GEO_SUPPORTED = typeof navigator !== 'undefined' && 'geolocation' in navig
 const STATUS_TEXT: Partial<Record<SearchState['status'], string>> = {
   loading: 'Searching…',
   empty: 'No places found',
-  error: 'Search failed. Try again in one minute.',
+  error: 'Place search is not available. Press Enter to try again.',
   bad_coords: 'These are not valid coordinates. Example: 44.4094, 26.1050',
-  enter_only: 'Suggestions are not available. Press Enter to search with Nominatim.',
 };
 
 type Props = {
@@ -37,7 +36,7 @@ export default function SearchBox({ onPin, near }: Props) {
   const [recent, setRecent] = useState(loadRecent);
   const [geoState, setGeoState] = useState<GeoState>('idle');
 
-  const { status, places, submit, pickFirst } = usePlaceSearch(searching ? text : '', near);
+  const { status, places, retry, pickFirst } = usePlaceSearch(searching ? text : '', near);
   const showRecent = text.trim() === '';
   const shown = showRecent ? recent : places;
   const statusText = STATUS_TEXT[status];
@@ -88,9 +87,9 @@ export default function SearchBox({ onPin, near }: Props) {
       else if (showRecent || !searching) return;
       else if (places.length > 0) choose(places[0]);
       else if (status === 'loading') pickFirst(choose);
-      else if (status === 'enter_only' || status === 'error') {
+      else if (status === 'error') {
         setOpen(true);
-        submit();
+        retry();
       }
     }
   };

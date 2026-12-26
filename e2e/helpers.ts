@@ -9,8 +9,6 @@ const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, im
  * Intercept every external request the app makes so the tests are hermetic.
  *
  * - Photon suggestions → London first, then a viewpoint in Hobart.
- * - Nominatim geocoding → a single fixed London hit, so searching deterministic-
- *   ally drops the pin at a known coordinate.
  * - Overpass buildings → an empty element set, so the horizon is flat and the
  *   sun/shadow result depends only on the (controlled) instant, not live OSM
  *   data.
@@ -23,10 +21,6 @@ const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, im
 export async function mockNetwork(page: Page): Promise<void> {
   await page.route('**/photon.komoot.io/**', (route) =>
     route.fulfill({ path: fixture('photon.json'), contentType: 'application/json' }),
-  );
-
-  await page.route('**/nominatim.openstreetmap.org/search**', (route) =>
-    route.fulfill({ path: fixture('nominatim.json'), contentType: 'application/json' }),
   );
 
   await page.route('**/overpass-api.de/api/interpreter**', (route) =>

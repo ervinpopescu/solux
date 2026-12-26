@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // End-to-end tests run against a production build served by `vite preview`,
 // so we exercise the same bundle users get rather than the dev server. All
-// external network (Nominatim, Overpass, map tiles) is mocked per-test in
+// external network (Photon, Overpass, map tiles) is mocked per-test in
 // e2e/helpers.ts, so these tests are hermetic and need no API access.
 
 // Set E2E_PORT when another local server holds the default port: the config

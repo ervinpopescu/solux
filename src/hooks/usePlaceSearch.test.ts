@@ -74,21 +74,21 @@ describe('usePlaceSearch', () => {
     expect(result.current.places.map((p) => p.name)).toEqual(['New']);
   });
 
-  it('asks for Enter when Photon fails, and only then uses Nominatim', async () => {
+  it('says when Photon fails, and asks it again only on request', async () => {
     const { result } = setup('london');
     await wait(250);
     replies[0].resolve({ ok: false, status: 429 });
-    await wait(0);
-    expect(result.current.status).toBe('enter_only');
-    expect(replies.every((r) => r.url.hostname === 'photon.komoot.io')).toBe(true);
+    await wait(60_000);
+    expect(result.current.status).toBe('error');
+    expect(replies).toHaveLength(1);
 
-    act(() => result.current.submit());
+    act(() => result.current.retry());
     expect(result.current.status).toBe('loading');
     await wait(0);
-    expect(replies[1].url.hostname).toBe('nominatim.openstreetmap.org');
-    replies[1].reject(new Error('offline'));
+    replies[1].resolve(photon('London'));
     await wait(0);
-    expect(result.current.status).toBe('error');
+    expect(result.current.status).toBe('ready');
+    expect(replies.map((r) => r.url.hostname)).toEqual(['photon.komoot.io', 'photon.komoot.io']);
   });
 
   it('hands over the first result, but not after the query changes', async () => {
@@ -123,7 +123,7 @@ describe('usePlaceSearch', () => {
 
   it('keeps bad coordinates on the device', async () => {
     const { result } = setup('95, 10');
-    act(() => result.current.submit());
+    act(() => result.current.retry());
     await wait(1000);
     expect(replies).toHaveLength(0);
     expect(result.current.status).toBe('bad_coords');
@@ -132,7 +132,7 @@ describe('usePlaceSearch', () => {
   it('gives up on a silent Photon', async () => {
     const { result } = setup('london');
     await wait(250 + 6000);
-    expect(result.current.status).toBe('enter_only');
+    expect(result.current.status).toBe('error');
   });
 
   it('reports no results', async () => {

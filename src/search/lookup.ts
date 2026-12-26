@@ -1,12 +1,10 @@
 import type { LatLng } from '../types';
 import { isCoordLike, parseCoords } from './coords';
-import { searchNominatim } from './nominatim';
 import { searchPhoton } from './photon';
 import type { Place, SearchState } from './types';
 
-/** Finds places for `q`. Text that looks like coordinates never goes to a server. */
+/** Finds places for `q`. Text that looks like coordinates never goes to the server. */
 export async function lookup(
-  server: 'photon' | 'nominatim',
   q: string,
   near: LatLng | null,
   signal: AbortSignal,
@@ -19,8 +17,6 @@ export async function lookup(
   }
   if (isCoordLike(q)) return { status: 'bad_coords', places: [] };
 
-  const places = await (server === 'photon'
-    ? searchPhoton(q, near, signal)
-    : searchNominatim(q, signal));
+  const places = await searchPhoton(q, near, signal);
   return { status: places.length > 0 ? 'ready' : 'empty', places };
 }
