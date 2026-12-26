@@ -53,8 +53,10 @@ src/
   search/
     lookup.ts           one search: coordinates, else Photon (loaded on first use)
     photon.ts           suggestions
-    coords.ts           coordinates in many formats → LatLng; text that looks like
-                        coordinates never goes to the server
+    coords.ts           coordinates in many formats → LatLng; links, and text that
+                        looks like coordinates, never go to the server
+    cardinal.ts         two angles with N/S and E/W in any text → LatLng
+    mapLinks.ts         links of known maps → LatLng
     recent.ts           last places in localStorage
   util/zoneDate.ts      Intl.DateTimeFormat helpers (isoDateInZone, formatTimeInZone, …)
   buildings/
@@ -70,7 +72,7 @@ src/
     useHorizon.ts       async Overpass pipeline: idle → loading → ready | error
     useEffectiveSolarTimes.ts  memoised applyHorizonToSolarTimes
     useMediaQuery.ts    CSS media query subscription
-    useTimeOfDay.ts     current minute in a requested IANA timezone
+    useTimeOfDay.ts     clock in steps of 10 s, and its minute in a requested zone
     useLiveTimeSelection.ts  follows the clock until the user selects a time;
                         goLive() goes back to the clock
     usePlaceSearch.ts   search state: debounce, abort, retry
@@ -150,7 +152,8 @@ until they press **Now**. An empty stored date means "today at the pin". A
 stored date in the past becomes empty on the next visit.
 
 `App` makes one instant (`at`) from the date and the time, and all views read
-it. Do not resolve a clock time again in a view: on the day when clocks go back
+it. In live mode it is the clock. A selected time means the last instant of its
+minute, because the phase list shows whole minutes. Do not resolve a clock time again in a view: on the day when clocks go back
 it occurs two times. Add days with `addDays`, not with 24 hours.
 
 **First load**

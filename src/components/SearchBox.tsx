@@ -14,7 +14,7 @@ const STATUS_TEXT: Partial<Record<SearchState['status'], string>> = {
   loading: 'Searching…',
   empty: 'No places found',
   error: 'Place search is not available. Press Enter to try again.',
-  bad_coords: 'These are not valid coordinates. Example: 44.4094, 26.1050',
+  bad_coords: 'The app cannot read these coordinates or this link. Example: 44.4094, 26.1050',
 };
 
 type Props = {
@@ -187,8 +187,8 @@ export default function SearchBox({ onPin, near }: Props) {
               </p>
             )}
             <p className={styles.credit}>
-              Place search sends your text and the approximate map position to Photon. Coordinates
-              stay on this device. Data © OpenStreetMap
+              Search text and the approximate map position go to Photon. Links, and coordinates that
+              the app recognizes, stay on this device. Data © OpenStreetMap
             </p>
           </div>
         )}

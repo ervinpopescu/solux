@@ -87,8 +87,10 @@ in the list. Building-adjusted times are used when they are available.
 - "No places found" is shown.
 - An empty box shows the last 5 places, with a button to clear them. They stay on
   the device.
-- Pasted coordinates (`44.4094, 26.1050` or `44.4094 N, 26.1050 E`) give a pin
-  with no network request.
+- Pasted coordinates (`44.4094, 26.1050`, `44.4094 N, 26.1050 E` or
+  `44°24'34"N 26°06'18"E`, also inside other text) and links of OpenStreetMap,
+  Google Maps and Apple Maps give a pin with no network request. Other links are
+  refused with a message. A link is never sent.
 
 ## 2. Go here (route planning)
 

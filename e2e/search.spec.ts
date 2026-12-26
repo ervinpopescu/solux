@@ -94,7 +94,9 @@ test('the arrow keys keep the selected place in view', async ({ page }) => {
 
 test('says what the place search sends, before the user types', async ({ page }) => {
   await box(page).click();
-  await expect(page.getByText(/sends your text and the approximate map position/)).toBeVisible();
+  await expect(
+    page.getByText(/Search text and the approximate map position go to Photon/),
+  ).toBeVisible();
 });
 
 test('says when no place is found', async ({ page }) => {

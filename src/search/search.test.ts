@@ -138,6 +138,8 @@ describe('lookup', () => {
   it.each([
     ['geo:44.4,26.1?z=12', 'ready'],
     ['geo:95,10?z=12', 'bad_coords'],
+    ['https://maps.google.com/?q=44%2C26', 'ready'],
+    ['https://maps.app.goo.gl/AbCdEf123', 'bad_coords'],
   ])('answers "%s" on the device', async (q, status) => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -173,6 +175,21 @@ describe('isCoordLike', () => {
     'N 95.5, E 10.2',
     '44,4094,26,1050',
     '44\u00b024\'33"N 26\u00b006\'18"E',
+    'https://maps.app.goo.gl/AbCdEf123',
+    'https%3A%2F%2Fmaps.app.goo.gl%2FAbCdEf123',
+    'Meet here: www.example.com/map',
+    'example.com/?at=44,26',
+    'maps.google.com?q=Bucharest',
+    'google.navigation:q=44,26',
+    'https://www.google.com/maps/dir/44,26/45,27/@44.5,26.5,9z',
+    'https://maps.google.com/?q=95,10',
+    '44%2C',
+    'Point 95\u00b0 N, 10\u00b0 E',
+    'Point 95 degrees north, 10 degrees east',
+    "Point 44\u00b061'N 26\u00b006'E",
+    'View from 44\u00b0 to 26\u00b0',
+    'Point 44 24.5 N, 26 6.3 E',
+    '44 24 33 N 26 06 18 E',
   ])('keeps "%s" on the device', (text) => expect(isCoordLike(text)).toBe(true));
 
   it.each([
@@ -186,6 +203,16 @@ describe('isCoordLike', () => {
     '1st',
     'Strada Lunga 10,12,14',
     'Studio 5.1',
+    '010 01',
+    '12:30',
+    '12 Main Street',
+    'km 12.5',
+    '360\u00b0 Restaurant',
+    '100 N 200 E, Provo',
+    'St.Gallen',
+    '100% Bio',
+    'Hotel: North 5',
+    'Berlin 44.5 east 10',
   ])('lets "%s" go to the place search', (text) => expect(isCoordLike(text)).toBe(false));
 });
 
@@ -213,6 +240,28 @@ describe('parseCoords', () => {
     ['lat 44.4094 long 26.1050', 44.4094, 26.105],
     ['\u221233.9, 18.4', -33.9, 18.4],
     ['44.4094\u00ba N, 26.1050\u00ba E', 44.4094, 26.105],
+    ['44 N 26 E', 44, 26],
+    ['44\u00b0 26\u00b0', 44, 26],
+    ['lat 44 lng 26', 44, 26],
+    ['44%2C26', 44, 26],
+    ['44,4 north and 26,1 east', 44.4, 26.1],
+    ['Park - 33.9 S, 18.4 E, near the gate', -33.9, 18.4],
+    ['The point 26.1 E / 44.4 N', 44.4, 26.1],
+    ['Go to N 44.4 E 26.1 South Street', 44.4, 26.1],
+    ['Berlin N44.4E26.1', 44.4, 26.1],
+    ['Point 44 degrees 30 minutes north, 26 degrees 15 minutes west', 44.5, -26.25],
+    ['Meeting point: 44\u00b024\u203236\u2033N 26\u00b006\u203218\u2033E', 44.41, 26.105],
+    ['44\u00b024\'36"N 26\u00b006\'18"E', 44.41, 26.105],
+    ['44\u00b024\'33"N 26\u00b006\'18"E', 44.409167, 26.105],
+    ["N44\u00b024.6' W26\u00b06.3'", 44.41, -26.105],
+    ['https://www.openstreetmap.org/#map=12/44.4094/26', 44.4094, 26],
+    ['https://www.openstreetmap.org/?mlat=44.41&mlon=26.1#map=5/10/20', 44.41, 26.1],
+    ['https://maps.google.com/?q=44%2C26', 44, 26],
+    ['https://maps.google.com/?ll=1,2&q=loc:44.4+26.1', 44.4, 26.1],
+    ['https://www.google.com/maps/@44.4094,26.105,15z', 44.4094, 26.105],
+    ['https://www.google.ro/maps/search/44.4094,+26.105?entry=tts', 44.4094, 26.105],
+    ['https://www.google.co.uk/maps/place/Park/@1,2,17z/data=!3d44.41!4d-26.1!16s', 44.41, -26.1],
+    ['Meet here: https://maps.apple.com/?ll=44.41,26.1&q=Park at 5', 44.41, 26.1],
   ])('%s', (text, lat, lng) => expect(parseCoords(text)).toEqual({ lat, lng }));
 
   it.each([
@@ -223,6 +272,15 @@ describe('parseCoords', () => {
     'geo:95,10?z=12',
     'geo:0,0?q=Bucharest',
     '10 Main Street 5',
+    '010 01',
+    '-33 18',
+    '12:30',
+    'https://maps.google.com/?q=10,12+Main+Street',
+    'https://example.com/?q=44,26',
+    'https://www.google.com/maps/dir/44,26/45,27/@44.5,26.5,9z',
+    'Point 44 24.5 N, 26 6.3 E',
+    'Point -44.4 N, 26.1 E',
+    "Point 44.5\u00b030'N 26\u00b030'E",
     '2026-12-26',
     '44.4',
     '',
