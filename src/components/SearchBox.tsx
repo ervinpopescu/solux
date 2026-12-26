@@ -1,164 +1,203 @@
-// SearchBox queries Nominatim (OSM geocoder) and calls onPin with the chosen
-// coordinate. The 600 ms debounce keeps us comfortably under Nominatim's
-// 1 req/s policy for human-paced typing.
+// Place search: suggestions while the user types, the last places, pasted
+// coordinates, and the current location.
 
-import { useCallback, useRef, useState } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { usePlaceSearch, type SearchState } from '../hooks/usePlaceSearch';
+import { addRecent, clearRecent, loadRecent } from '../search/recent';
+import type { Place } from '../search/types';
 import type { LatLng } from '../types';
 import styles from './SearchBox.module.css';
 
 const GEO_SUPPORTED = typeof navigator !== 'undefined' && 'geolocation' in navigator;
 
-type Hit = {
-  place_id: number;
-  display_name: string;
-  lat: string;
-  lon: string;
+const STATUS_TEXT: Partial<Record<SearchState['status'], string>> = {
+  loading: 'Searching…',
+  empty: 'No places found',
+  error: 'Search failed. Try again.',
+  enter_only: 'Suggestions are not available. Press Enter to search.',
 };
 
-type Props = { onPin: (latLng: LatLng) => void };
+type Props = {
+  onPin: (latLng: LatLng) => void;
+  /** Center of a close map view, so nearby places come first. Must be stable. */
+  near: () => LatLng | null;
+};
 
 type GeoState = 'idle' | 'loading' | 'error';
 
-export default function SearchBox({ onPin }: Props) {
-  const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<Hit[]>([]);
-  const [loading, setLoading] = useState(false);
+export default function SearchBox({ onPin, near }: Props) {
+  const listId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState('');
+  // False after a place is chosen: its name in the box is not a new search.
+  const [searching, setSearching] = useState(false);
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [recent, setRecent] = useState(loadRecent);
   const [geoState, setGeoState] = useState<GeoState>('idle');
-  const geoErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const { status, places, submit, pickFirst } = usePlaceSearch(searching ? text : '', near);
+  const showRecent = text.trim() === '';
+  const shown = showRecent ? recent : places;
+  const statusText = STATUS_TEXT[status];
+  const expanded = open && (shown.length > 0 || statusText !== undefined);
 
-  const search = useCallback(async (q: string) => {
-    if (q.trim().length < 3) {
-      abortRef.current?.abort();
-      abortRef.current = null;
-      setHits([]);
+  const choose = (place: Place) => {
+    setText(place.name);
+    setSearching(false);
+    setOpen(false);
+    setActive(-1);
+    setRecent(addRecent(place));
+    onPin(place.at);
+  };
+
+  const edit = (next: string) => {
+    setGeoState((s) => (s === 'error' ? 'idle' : s));
+    setText(next);
+    setSearching(true);
+    setOpen(true);
+    setActive(-1);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (shown.length === 0) return;
+      e.preventDefault();
+      setOpen(true);
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      setActive((i) =>
+        i < 0 && step < 0 ? shown.length - 1 : (i + step + shown.length) % shown.length,
+      );
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
       setOpen(false);
-      setLoading(false);
-      return;
-    }
-
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setLoading(true);
-
-    try {
-      const url = new URL('https://nominatim.openstreetmap.org/search');
-      url.searchParams.set('q', q);
-      url.searchParams.set('format', 'json');
-      url.searchParams.set('limit', '5');
-      // Required by Nominatim usage policy for identification.
-      // Value comes from VITE_NOMINATIM_CONTACT in .env (see .env.example).
-      const contact = import.meta.env.VITE_NOMINATIM_CONTACT as string | undefined;
-      if (contact) url.searchParams.set('email', contact);
-
-      const res = await fetch(url.toString(), { signal: controller.signal });
-      const data = (await res.json()) as Hit[];
-      if (abortRef.current === controller) {
-        setHits(data);
-        setOpen(data.length > 0);
-      }
-    } catch (err) {
-      if ((err as Error).name !== 'AbortError' && abortRef.current === controller) {
-        setHits([]);
-        setOpen(false);
-      }
-    } finally {
-      if (abortRef.current === controller) {
-        setLoading(false);
+      setActive(-1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (expanded && active >= 0) choose(shown[active]);
+      else if (showRecent || !searching) return;
+      else if (places.length > 0) choose(places[0]);
+      else if (status === 'loading') pickFirst(choose);
+      else if (status === 'enter_only' || status === 'error') {
+        setOpen(true);
+        submit();
       }
     }
-  }, []);
+  };
 
-  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const q = e.target.value;
-    setQuery(q);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => search(q), 600);
-  }
-
-  function handleGeolocate() {
-    if (!GEO_SUPPORTED || geoState === 'loading') return;
+  const locate = () => {
     setGeoState('loading');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setGeoState('idle');
         onPin({ lat: pos.coords.latitude, lng: pos.coords.longitude });
       },
-      () => {
-        setGeoState('error');
-        // Clear the error indicator after 3 s so the button is ready again.
-        if (geoErrorTimerRef.current) clearTimeout(geoErrorTimerRef.current);
-        geoErrorTimerRef.current = setTimeout(() => setGeoState('idle'), 3000);
-      },
+      () => setGeoState('error'),
       { enableHighAccuracy: true, timeout: 10_000 },
     );
-  }
-
-  function handleSelect(hit: Hit) {
-    // Use the first part of the display name as a concise label in the input.
-    setQuery(hit.display_name.split(',')[0].trim());
-    setOpen(false);
-    onPin({ lat: parseFloat(hit.lat), lng: parseFloat(hit.lon) });
-  }
+  };
 
   return (
     <div className={styles.wrap}>
-      <div className={styles.inputWrap}>
+      <div
+        className={styles.inputWrap}
+        onBlur={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+          setOpen(false);
+          setActive(-1);
+        }}
+      >
         <input
-          type="search"
-          placeholder="Search location…"
-          value={query}
-          onChange={handleChange}
-          onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          ref={inputRef}
+          type="text"
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          placeholder="Search place or coordinates"
+          value={text}
+          onChange={(e) => edit(e.target.value)}
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          onKeyDown={onKeyDown}
           className={styles.input}
-          aria-label="Search for a location"
+          role="combobox"
+          aria-label="Search for a place"
           aria-autocomplete="list"
-          aria-expanded={open}
+          aria-expanded={expanded}
+          aria-controls={listId}
+          aria-activedescendant={expanded && active >= 0 ? `${listId}-${active}` : undefined}
         />
-        {loading && <span className={styles.spinner} aria-hidden="true" />}
-        {open && hits.length > 0 && (
-          <ul className={styles.dropdown} role="listbox">
-            {hits.map((hit) => (
-              <li
-                key={hit.place_id}
-                role="option"
-                aria-selected={false}
-                className={styles.option}
-                // onMouseDown fires before the input's onBlur, so the click
-                // registers before the dropdown closes.
-                onMouseDown={() => handleSelect(hit)}
-              >
-                {hit.display_name}
-              </li>
-            ))}
-          </ul>
+        {text !== '' && (
+          <button
+            type="button"
+            className={styles.clear}
+            aria-label="Clear search"
+            onClick={() => {
+              edit('');
+              inputRef.current?.focus();
+            }}
+          >
+            ×
+          </button>
+        )}
+        {expanded && (
+          // Keep the focus in the box while the user presses in the list.
+          <div className={styles.dropdown} onMouseDown={(e) => e.preventDefault()}>
+            {showRecent && (
+              <div className={styles.recentHead}>
+                <span>Recent</span>
+                <button
+                  type="button"
+                  aria-label="Clear recent places"
+                  onClick={() => {
+                    clearRecent();
+                    setRecent([]);
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+            <ul id={listId} role="listbox" aria-label="Places" className={styles.list}>
+              {shown.map((place, i) => (
+                <li
+                  key={place.id}
+                  id={`${listId}-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  className={styles.option}
+                  onClick={() => choose(place)}
+                >
+                  <span className={styles.name}>{place.name}</span>
+                  {place.detail && <span className={styles.detail}>{place.detail}</span>}
+                </li>
+              ))}
+            </ul>
+            {!showRecent && statusText && (
+              <p className={styles.status} role="status">
+                {statusText}
+              </p>
+            )}
+            {!showRecent && <p className={styles.credit}>Search: Photon, © OpenStreetMap</p>}
+          </div>
         )}
       </div>
       {GEO_SUPPORTED && (
         <button
           type="button"
           className={styles.geoBtn + (geoState === 'error' ? ' ' + styles.geoBtnError : '')}
-          onClick={handleGeolocate}
+          onClick={locate}
           disabled={geoState === 'loading'}
           aria-label="Use my current location"
-          title={
-            geoState === 'error'
-              ? 'Location unavailable — check browser permissions'
-              : 'Use my current location'
-          }
+          title="Use my current location"
         >
           {geoState === 'loading' ? (
             <span className={styles.geoSpinner} aria-hidden="true" />
           ) : (
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              width="15"
-              height="15"
+              width="18"
+              height="18"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -175,6 +214,11 @@ export default function SearchBox({ onPin }: Props) {
             </svg>
           )}
         </button>
+      )}
+      {geoState === 'error' && (
+        <p className={styles.geoError} role="status">
+          Location is not available. Check the browser permission.
+        </p>
       )}
     </div>
   );

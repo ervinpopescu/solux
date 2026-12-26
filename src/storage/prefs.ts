@@ -29,7 +29,7 @@ export const DEFAULT_PREFS: Prefs = {
 // Cheap shape validation. We accept anything that looks plausibly like a
 // Prefs object and fall back to defaults for anything weird. This protects
 // against e.g. a future schema change being read by an older client.
-function isLatLng(v: unknown): v is LatLng {
+export function isLatLng(v: unknown): v is LatLng {
   if (
     typeof v !== 'object' ||
     v === null ||

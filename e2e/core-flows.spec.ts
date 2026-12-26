@@ -8,14 +8,10 @@ import { mockNetwork, setRange } from './helpers';
 // Drop a pin by searching for the mocked place and selecting the single hit.
 // Shared by the flows that need a pin already on the map.
 async function placePin(page: Page): Promise<void> {
-  await page.getByRole('searchbox', { name: 'Search for a location' }).fill('London');
-  // Scope to the search dropdown's listbox: the display-mode <select> also
-  // contributes option-role elements, so a bare getByRole('option') is
-  // ambiguous. The result list is debounced (~600ms) then filled from the
-  // fixture.
+  await page.getByRole('combobox', { name: 'Search for a place' }).fill('London');
   await page
     .getByRole('listbox')
-    .getByRole('option', { name: /London/ })
+    .getByRole('option', { name: /England/ })
     .click();
   await expect(page.getByTestId('map-pin')).toBeVisible();
 }
@@ -26,21 +22,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('search selects a place and drops a pin', async ({ page }) => {
-  // Search results live in the dropdown's listbox; scope to it so the
-  // display-mode <select>'s options don't count as matches.
-  const search = page.getByRole('searchbox', { name: 'Search for a location' });
-  const results = page.getByRole('listbox').getByRole('option');
-
-  // Typing fewer than 3 chars must not fire a search (no listbox appears).
-  await search.fill('Lo');
-  await expect(results).toHaveCount(0);
-
-  await search.fill('London');
-  const option = results.filter({ hasText: 'London' });
-  await expect(option).toBeVisible();
-
-  await option.click();
-  await expect(page.getByTestId('map-pin')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Search for a place' }).fill('L');
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(0);
+  await placePin(page);
 });
 
 test('time-of-day slider updates the reflected instant', async ({ page }) => {

@@ -10,7 +10,7 @@
 // Neither MapLibre GL nor Overpass/horizon code is loaded before the first
 // geometric sun times paint.
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Controls from './components/Controls';
 import SearchBox from './components/SearchBox';
 import SolarInfo from './components/SolarInfo';
@@ -74,6 +74,9 @@ const LOADING_HORIZON: HorizonState = {
   error: null,
 };
 
+/** Below this zoom the map shows a continent, and its center means nothing. */
+const NEAR_ZOOM = 6;
+
 const NO_BANDS: DayBand[] = [{ fromMin: 0, toMin: 1440, tone: 'night' }];
 
 function pinKey(pin: LatLng | null): string | null {
@@ -104,6 +107,14 @@ export default function App() {
   // larger viewports.
   const isMobile = useMediaQuery('(max-width: 640px)');
   const displayMode = isMobile ? 'drawer' : prefs.displayMode;
+
+  // Search puts places near a close map view first. A ref, so that a map move
+  // renders nothing.
+  const centerRef = useRef<LatLng | null>(pin);
+  const handleCenter = useCallback((center: LatLng, zoom: number) => {
+    centerRef.current = zoom >= NEAR_ZOOM ? center : null;
+  }, []);
+  const searchNear = useCallback(() => centerRef.current, []);
 
   const zone = useTimezone(pin);
 
@@ -258,6 +269,7 @@ export default function App() {
           <MapLibreView
             pin={pin}
             onPin={setPin}
+            onCenter={handleCenter}
             popupContent={popupContent}
             solarTimes={solarTimes}
             dayStartUtc={dayStartUtc}
@@ -294,7 +306,7 @@ export default function App() {
             onNow={time.goLive}
           />
         </Controls>
-        <SearchBox onPin={setPin} />
+        <SearchBox onPin={setPin} near={searchNear} />
       </div>
       {overlay}
     </>

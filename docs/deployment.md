@@ -32,6 +32,17 @@ review and source rollout before the dependent Solux artifact pin is updated. Th
 ownership contract, not an access-control boundary: documentation cannot restrict an
 operator or agent with broader host privileges.
 
+### Content Security Policy handoff
+
+The production `connect-src` list is in `archnet-cfg`
+(`etc/nginx/snippets/solux-security-headers.conf`). Solux needs these hosts:
+
+| Host | Used for | Without it |
+| --- | --- | --- |
+| `https://photon.komoot.io` | Place suggestions while the user types | Search works only with Enter, through Nominatim |
+
+Deploy the header change **before** the Solux artifact that needs it.
+
 ## Local validation and fallback scripts
 
 - `scripts/deploy.js` stays active for standalone/local target deploys (`npm run deploy` /

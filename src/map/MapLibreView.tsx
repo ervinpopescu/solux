@@ -118,6 +118,8 @@ function round6(n: number): number {
 export type MapLibreViewProps = {
   pin: LatLng | null;
   onPin: (latLng: LatLng) => void;
+  /** Called after each camera move. Must be stable. */
+  onCenter?: (center: LatLng, zoom: number) => void;
   /** ReactNode rendered inside a MapLibre Popup when display mode is 'popup'. */
   popupContent?: ReactNode;
   // 3D arc props — optional so the component degrades gracefully
@@ -135,6 +137,7 @@ export type MapLibreViewProps = {
 export default function MapLibreView({
   pin,
   onPin,
+  onCenter,
   popupContent,
   solarTimes,
   dayStartUtc,
@@ -292,6 +295,19 @@ export default function MapLibreView({
     shadowRef.current?.setBuildings([]);
     if (nextPinKey) publishShadowData(nextPinKey);
   }, [pin, publishShadowData]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !onCenter) return;
+    const report = () => {
+      const { lat, lng } = map.getCenter();
+      onCenter({ lat, lng }, map.getZoom());
+    };
+    map.on('moveend', report);
+    return () => {
+      map.off('moveend', report);
+    };
+  }, [onCenter]);
 
   // ── Marker: update when pin changes ───────────────────────────────────
   useEffect(() => {

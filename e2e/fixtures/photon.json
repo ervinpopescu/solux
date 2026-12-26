@@ -1,0 +1,29 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "R",
+        "osm_id": 65606,
+        "osm_value": "city",
+        "name": "London",
+        "state": "England",
+        "country": "United Kingdom"
+      },
+      "geometry": { "type": "Point", "coordinates": [-0.1278, 51.5074] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 2,
+        "osm_value": "viewpoint",
+        "name": "London Lookout",
+        "city": "Hobart",
+        "country": "Australia"
+      },
+      "geometry": { "type": "Point", "coordinates": [147.3, -42.9] }
+    }
+  ]
+}
