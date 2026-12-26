@@ -136,3 +136,41 @@ describe('applyHorizonToSolarTimes', () => {
     expect(gh!.end.getTime()).toBe(geom.goldenHourMorning!.end.getTime());
   });
 });
+
+describe('sunrise and sunset with no obstructions', () => {
+  it('do not move from the geometric times', () => {
+    const offsets: string[] = [];
+    for (const lat of [-60, -33.9, 0, 44.4, 51.5, 65]) {
+      for (const date of ['2024-03-20', '2024-06-21', '2024-09-22', '2024-12-21']) {
+        const pin = { lat, lng: 26.1 };
+        const geom = computeSolarTimes(pin, isoDateToNoonUtc(date));
+        const result = applyHorizonToSolarTimes(pin, geom, flatProfile(pin));
+        for (const key of ['sunrise', 'sunset'] as const) {
+          if (!geom[key]) continue;
+          const seconds = ((result[key]?.getTime() ?? NaN) - geom[key].getTime()) / 1000;
+          if (!(Math.abs(seconds) <= 5)) offsets.push(`${lat} ${date} ${key} ${seconds}s`);
+        }
+      }
+    }
+    expect(offsets).toEqual([]);
+  });
+});
+
+describe('upper edge above the horizon', () => {
+  // 56 N at the December solstice: the upper edge peaks at 10.912 degrees.
+  const pin: LatLng = { lat: 56, lng: 0 };
+  const geom = computeSolarTimes(pin, isoDateToNoonUtc('2024-12-21'));
+  const behindSkyline = (deg: number) => {
+    const profile = flatProfile(pin);
+    profile.bucketsRad.fill((deg * Math.PI) / 180);
+    return applyHorizonToSolarTimes(pin, geom, profile);
+  };
+
+  it('adds only the radius of the sun, not the horizon correction', () => {
+    const hidden = behindSkyline(10.952);
+    expect(hidden.sunrise).toBeNull();
+    expect(hidden.sunset).toBeNull();
+    expect(hidden.solarNoon).toBeNull();
+    expect(behindSkyline(10.87).solarNoon).not.toBeNull();
+  });
+});

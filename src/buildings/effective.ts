@@ -20,6 +20,28 @@
 import * as SunCalc from 'suncalc';
 import type { HorizonProfile, LatLng, SolarTimes, TimeWindow } from '../types';
 import { obstructionAtSunAzimuth } from './horizon';
+import { apparentToGeometricAltitude } from '../solar/exposure';
+
+/** Radius of the sun's disk, degrees. */
+const SUN_RADIUS_DEG = 0.267;
+
+/**
+ * Standard sunrise and sunset put the sun's centre at -0.833 degrees. SunCalc's
+ * horizon refraction plus the radius covers all but this much of it. Without it
+ * a flat horizon does not give the standard times.
+ */
+const HORIZON_CORRECTION_DEG = 0.833 + apparentToGeometricAltitude(0) - SUN_RADIUS_DEG;
+
+/**
+ * Apparent altitude of the sun's upper edge. The horizon correction is full at
+ * the horizon and fades to zero over one radius above it, so a raised skyline
+ * is compared with the radius only.
+ */
+function upperEdgeDeg(centreAltitudeDeg: number): number {
+  const edge = centreAltitudeDeg + SUN_RADIUS_DEG;
+  const fade = Math.min(1, Math.max(0, 1 - edge / SUN_RADIUS_DEG));
+  return edge + HORIZON_CORRECTION_DEG * fade;
+}
 
 /** Minutes scanned either side of the geometric event. */
 const SCAN_HALF_WINDOW_MIN = 240;
@@ -32,9 +54,9 @@ function isSunVisible(pin: LatLng, when: Date, profile: HorizonProfile): boolean
   const { altitude, azimuth } = SunCalc.getPosition(when, pin.lat, pin.lng);
   // SunCalc 2 reports degrees and compass bearings; the horizon profile uses
   // radians and the pre-v2 south-based azimuth convention.
-  const altitudeRad = (altitude * Math.PI) / 180;
+  const upperLimbRad = (upperEdgeDeg(altitude) * Math.PI) / 180;
   const suncalcAzimuthRad = (azimuth * Math.PI) / 180 - Math.PI;
-  return altitudeRad > obstructionAtSunAzimuth(profile, suncalcAzimuthRad);
+  return upperLimbRad > obstructionAtSunAzimuth(profile, suncalcAzimuthRad);
 }
 
 /**
