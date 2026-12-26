@@ -1,8 +1,9 @@
 import type { MapLibreMap } from 'maplibre-gl';
 import type { LatLng, MapInset } from '../types';
 
-/** Half a pin and a small gap, so that the whole pin is visible. */
-const PIN_MARGIN_PX = 24;
+/** Half of the 32 x 44 px marker, which has its center on the pin. */
+const HALF_WIDTH = 16;
+const HALF_HEIGHT = 22;
 /** The window and the panels do not change in the same frame when a phone turns. */
 const SETTLE_MS = 100;
 
@@ -35,8 +36,8 @@ export function startPinFraming(
       const at = map.project(pin);
       const center = map.project(map.getCenter());
       inView =
-        Math.abs(at.x - center.x) < (clientWidth - left - right) / 2 - PIN_MARGIN_PX &&
-        Math.abs(at.y - center.y) < (clientHeight - top - bottom) / 2 - PIN_MARGIN_PX;
+        Math.abs(at.x - center.x) + HALF_WIDTH <= (clientWidth - left - right) / 2 &&
+        Math.abs(at.y - center.y) + HALF_HEIGHT <= (clientHeight - top - bottom) / 2;
     }
     const size = [clientWidth, clientHeight, top, right, bottom, left].join();
     return { pin, inset, inView, size };
