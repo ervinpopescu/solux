@@ -218,3 +218,29 @@ test('Now goes back to today from another date', async ({ page }) => {
   await expect(page.getByLabel('Date')).toHaveValue(today);
   await expect(now).toHaveCount(0);
 });
+
+for (const [name, pin, date, time, text] of [
+  [
+    'after midnight in a late blue hour',
+    [64.1466, -21.9426],
+    '2099-05-13',
+    '00:00',
+    'Blue hour (PM)',
+  ],
+  ['with the sun up all night', [69.65, 18.96], '2099-06-21', '00:30', 'Golden hour'],
+  ['with the sun up all day', [69.65, 18.96], '2099-06-21', '12:30', 'Daylight'],
+] as const) {
+  test(`names the light ${name}`, async ({ page }) => {
+    await page.evaluate(
+      ([[lat, lng], d]) =>
+        localStorage.setItem('solux:prefs:v1', JSON.stringify({ pin: { lat, lng }, date: d })),
+      [pin, date] as const,
+    );
+    // The app saves its settings when they change, so load it again at once.
+    await page.reload();
+    const field = page.getByLabel('Time, 24-hour');
+    await field.fill(time);
+    await field.press('Enter');
+    await expect(page.getByTestId('phase-now')).toContainText(`At ${time}: ${text}.`);
+  });
+}

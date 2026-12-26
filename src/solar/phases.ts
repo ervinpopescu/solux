@@ -1,4 +1,5 @@
 import type { SolarTimes, TimeWindow } from '../types';
+import type { Tone } from './dayPhases';
 
 export type PhaseKey = Exclude<keyof SolarTimes, 'solarNoon'>;
 
@@ -49,19 +50,21 @@ function isWindow(event: Date | TimeWindow): event is TimeWindow {
 }
 
 /**
- * Where `at` is in the day. A window includes its start and not its end, so
- * two windows that touch never both contain a time.
+ * Where `at` is in the light of `days`. A window includes its start and not its
+ * end, so two windows that touch never both contain a time.
  */
-export function phaseStatus(times: SolarTimes, at: Date): PhaseStatus {
+export function phaseStatus(days: Partial<SolarTimes>[], at: Date): PhaseStatus {
   let current: PhaseKey | null = null;
   let next: PhaseStatus['next'] = null;
 
-  for (const key of EVENTS) {
-    const event = times[key];
-    if (!event) continue;
-    const startsAt = isWindow(event) ? event.start : event;
-    if (isWindow(event) && at >= event.start && at < event.end) current ??= key;
-    if (startsAt > at && (!next || startsAt < next.startsAt)) next = { key, startsAt };
+  for (const times of days) {
+    for (const key of EVENTS) {
+      const event = times[key];
+      if (!event) continue;
+      const startsAt = isWindow(event) ? event.start : event;
+      if (isWindow(event) && at >= event.start && at < event.end) current ??= key;
+      if (startsAt > at && (!next || startsAt < next.startsAt)) next = { key, startsAt };
+    }
   }
   return { current, next };
 }
@@ -74,28 +77,49 @@ function waitText(ms: number): string {
   return min === 0 ? `${h} h` : `${h} h ${min} min`;
 }
 
-/**
- * One line about the light at `at`. `shown` can be the building-adjusted times;
- * `geometric` decides day or night between the phase windows. Empty when there
- * is nothing true to say, for example in polar night.
- */
-export function phaseSentence(
-  shown: SolarTimes,
-  geometric: SolarTimes,
-  at: Date,
-  prefix: string,
-): string {
-  const { current, next } = phaseStatus(shown, at);
-  const { sunrise, sunset } = geometric;
-  let light: string | null = null;
-  if (current) light = PHASE_LABELS[current];
-  else if (sunrise && sunset) light = at >= sunrise && at < sunset ? 'Daylight' : 'Night';
+const LIGHT_LABELS: Record<Tone, string> = {
+  night: 'Night',
+  blue: 'Blue hour',
+  golden: 'Golden hour',
+  soft: 'Soft light',
+  day: 'Daylight',
+};
 
-  const parts: string[] = [];
-  if (light) parts.push(`${prefix}: ${light}.`);
-  if (next) {
-    const wait = waitText(next.startsAt.getTime() - at.getTime());
-    parts.push(`Next: ${PHASE_LABELS[next.key]} in ${wait}.`);
-  }
-  return parts.join(' ');
+/**
+ * One line about the light at `at`. `shown` can be the building-adjusted times
+ * of the day and `geometric` never is. `nearby` has the geometric times of the
+ * days before and after, because light can last past midnight. `light` comes from
+ * the sun height and gives the name when no phase contains `at`.
+ */
+export function phaseSentence({
+  shown,
+  geometric,
+  nearby,
+  light,
+  at,
+  prefix,
+}: {
+  shown: SolarTimes;
+  geometric: SolarTimes;
+  nearby: SolarTimes[];
+  light: Tone;
+  at: Date;
+  prefix: string;
+}): string {
+  // Only the phases of the shown day are adjusted. Buildings cannot block the
+  // blue hour, so that one is true for the other days too.
+  const others =
+    shown === geometric
+      ? nearby
+      : nearby.map(({ blueHourMorning, blueHourEvening }) => ({
+          blueHourMorning,
+          blueHourEvening,
+        }));
+  const { current, next } = phaseStatus([shown, ...others], at);
+  const isBlocked = !current && phaseStatus([geometric, ...nearby], at).current !== null;
+
+  const name = current ? PHASE_LABELS[current] : LIGHT_LABELS[isBlocked ? 'day' : light];
+  if (!next) return `${prefix}: ${name}.`;
+  const wait = waitText(next.startsAt.getTime() - at.getTime());
+  return `${prefix}: ${name}. Next: ${PHASE_LABELS[next.key]} in ${wait}.`;
 }

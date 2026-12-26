@@ -12,7 +12,9 @@ const DAY_MIN = 1440;
 const STEP_MIN = 10;
 
 // The same sun heights as the phase list in `calc.ts`.
-function toneAt(altitudeDeg: number): Tone {
+export function toneAt(pin: LatLng, when: Date): Tone {
+  const { altitude } = SunCalc.getPosition(when, pin.lat, pin.lng);
+  const altitudeDeg = apparentToGeometricAltitude(altitude);
   if (altitudeDeg < -6) return 'night';
   if (altitudeDeg < -0.833) return 'blue';
   if (altitudeDeg < 6) return 'golden';
@@ -36,8 +38,7 @@ export function dayBands(pin: LatLng, date: string, zone: string): DayBand[] {
     const minuteStart = clockChanges
       ? instantAtMinute(date, minute, zone).getTime()
       : start + minute * 60_000;
-    const { altitude } = SunCalc.getPosition(new Date(minuteStart + 59_999), pin.lat, pin.lng);
-    return toneAt(apparentToGeometricAltitude(altitude));
+    return toneAt(pin, new Date(minuteStart + 59_999));
   };
 
   const bands: DayBand[] = [{ fromMin: 0, toMin: DAY_MIN, tone: tone(0) }];

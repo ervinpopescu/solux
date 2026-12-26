@@ -20,13 +20,15 @@
 import { useMemo, useState } from 'react';
 import type { LatLng, SolarTimes, TimeWindow } from '../types';
 import {
+  addDays,
   browserZone,
   formatOffsetInZone,
   formatTimeInZone,
   isoDateInZone,
   minutesInZone,
 } from '../util/zoneDate';
-import { isoDateToNoonUtc } from '../solar/calc';
+import { computeSolarTimes, isoDateToNoonUtc } from '../solar/calc';
+import { toneAt } from '../solar/dayPhases';
 import { PHASE_LABELS, phaseSentence, phaseStatus } from '../solar/phases';
 import { UTC_FALLBACK } from '../timezone/lookup';
 import { tallestObstruction } from '../buildings/tallest';
@@ -150,6 +152,14 @@ export default function SolarInfo({
   // a DST transition.
   const anchor = useMemo(() => (date ? isoDateToNoonUtc(date) : new Date()), [date]);
 
+  const nearby = useMemo(
+    () =>
+      latLng && date
+        ? [-1, 1].map((d) => computeSolarTimes(latLng, isoDateToNoonUtc(addDays(date, d))))
+        : [],
+    [latLng, date],
+  );
+
   const offsetLabel = useMemo(() => formatOffsetInZone(anchor, zone), [anchor, zone]);
 
   const bz = useMemo(() => browserZone(), []);
@@ -174,10 +184,17 @@ export default function SolarInfo({
   // Times are shown in whole minutes. Read the light at the end of the selected
   // minute, so a phase that is listed at 16:41 has started at 16:41.
   const minuteEnd = at && new Date(at.getTime() + 59_999);
-  const status = minuteEnd ? phaseStatus(shown, minuteEnd) : null;
+  const status = minuteEnd ? phaseStatus([shown], minuteEnd) : null;
   const sentence =
     at && minuteEnd
-      ? phaseSentence(shown, times, minuteEnd, isNow ? 'Now' : `At ${formatTimeInZone(at, zone)}`)
+      ? phaseSentence({
+          shown,
+          geometric: times,
+          nearby,
+          light: toneAt(latLng, minuteEnd),
+          at: minuteEnd,
+          prefix: isNow ? 'Now' : `At ${formatTimeInZone(at, zone)}`,
+        })
       : '';
 
   function rowState(key: keyof SolarTimes): RowMeta['state'] {
