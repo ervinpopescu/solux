@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { instantAtMinute, minutesInZone } from '../util/zoneDate';
 import { computeSolarTimes } from './calc';
-import { dayBands, snapMinute, type DayBand } from './dayPhases';
+import { dayBands, MINUTE_END_MS, snapMinute, toneAt, type DayBand } from './dayPhases';
 
 const BUCHAREST = { lat: 44.43, lng: 26.1 };
 const RO = 'Europe/Bucharest';
@@ -61,6 +61,23 @@ describe('dayBands', () => {
     // The sun peaks below 6 degrees: the whole short day is golden.
     const low = dayBands({ lat: 63.43, lng: 10.4 }, '2026-12-21', 'Europe/Oslo');
     expect(low.map((b) => b.tone)).toEqual(['night', 'blue', 'golden', 'blue', 'night']);
+  });
+
+  it.each([
+    ['golden light for a few minutes at noon', 67.39486, 0, '2026-12-21'],
+    ['soft light for a few minutes at noon', 60.561, 0, '2026-12-21'],
+    ['blue light for a few minutes at midnight', 65.73, 20, '2026-06-21'],
+  ])('has the light of every minute on a day with %s', (_, lat, lng, date) => {
+    const pin = { lat, lng };
+    const bands = dayBands(pin, date, 'UTC');
+    expectFullDay(bands);
+    const start = Date.parse(`${date}T00:00:00Z`);
+    for (const { fromMin, toMin, tone } of bands) {
+      for (let m = fromMin; m < toMin; m++) {
+        const real = toneAt(pin, new Date(start + m * 60_000 + MINUTE_END_MS));
+        expect([m, tone]).toEqual([m, real]);
+      }
+    }
   });
 });
 

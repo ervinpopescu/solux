@@ -17,15 +17,21 @@ export const MINUTE_END_MS = 59_999;
 const DAY_MIN = 1440;
 const STEP_MIN = 10;
 
+function heightAt(pin: LatLng, when: Date): number {
+  return apparentToGeometricAltitude(SunCalc.getPosition(when, pin.lat, pin.lng).altitude);
+}
+
 // The same sun heights as the phase list in `calc.ts`.
-export function toneAt(pin: LatLng, when: Date): Tone {
-  const { altitude } = SunCalc.getPosition(when, pin.lat, pin.lng);
-  const altitudeDeg = apparentToGeometricAltitude(altitude);
+function toneOf(altitudeDeg: number): Tone {
   if (altitudeDeg < -6) return 'night';
   if (altitudeDeg < -0.833) return 'blue';
   if (altitudeDeg < 6) return 'golden';
   if (altitudeDeg < 12) return 'soft';
   return 'day';
+}
+
+export function toneAt(pin: LatLng, when: Date): Tone {
+  return toneOf(heightAt(pin, when));
 }
 
 /**
@@ -39,14 +45,14 @@ export function dayBands(pin: LatLng, date: string, zone: string): DayBand[] {
   const linear = instantAtMinute(date, DAY_MIN - 1, zone).getTime() - start;
   const clockChanges = linear !== (DAY_MIN - 1) * 60_000;
 
-  const tone = (minute: number): Tone => {
+  const height = (minute: number): number => {
     const minuteStart = clockChanges
       ? instantAtMinute(date, minute, zone).getTime()
       : start + minute * 60_000;
-    return toneAt(pin, new Date(minuteStart + MINUTE_END_MS));
+    return heightAt(pin, new Date(minuteStart + MINUTE_END_MS));
   };
 
-  const bands: DayBand[] = [{ fromMin: 0, toMin: DAY_MIN, tone: tone(0) }];
+  const bands: DayBand[] = [{ fromMin: 0, toMin: DAY_MIN, tone: toneOf(height(0)) }];
   const enter = (minute: number, next: Tone) => {
     const last = bands[bands.length - 1];
     if (last.tone === next) return;
@@ -54,10 +60,18 @@ export function dayBands(pin: LatLng, date: string, zone: string): DayBand[] {
     bands.push({ fromMin: minute, toMin: DAY_MIN, tone: next });
   };
 
-  for (let m = STEP_MIN; m <= DAY_MIN; m += STEP_MIN) {
-    const end = Math.min(m, DAY_MIN - 1);
-    if (tone(end) === bands[bands.length - 1].tone) continue;
-    for (let k = m - STEP_MIN + 1; k <= end; k++) enter(k, tone(k));
+  const ends: number[] = [];
+  for (let m = 0; m < DAY_MIN; m += STEP_MIN) ends.push(m);
+  ends.push(DAY_MIN - 1);
+  const heights = ends.map(height);
+  // The sun turns near this step, or the day ends. A phase can start and end
+  // between two steps there, so equal light at both ends proves nothing.
+  const turns = (i: number) => !((heights[i] - heights[i - 1]) * (heights[i + 1] - heights[i]) > 0);
+
+  for (let i = 1; i < ends.length; i++) {
+    const next = toneOf(heights[i]);
+    if (next === bands[bands.length - 1].tone && !turns(i - 1) && !turns(i)) continue;
+    for (let k = ends[i - 1] + 1; k <= ends[i]; k++) enter(k, toneOf(height(k)));
   }
   return bands;
 }
