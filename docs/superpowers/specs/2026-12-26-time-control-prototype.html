@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Solux time control prototype</title>
+    <style>
+      :root {
+        --bg: #0b0d12;
+        --soft: #141822;
+        --fg: #f3f1ea;
+        --muted: #a7a99f;
+        --accent: #f5a623;
+        --border: #2a2f3b;
+        color-scheme: dark;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--fg);
+      }
+      .card {
+        max-width: 390px;
+        margin: 0 auto;
+        background: var(--soft);
+        border-radius: var(--radius, 12px);
+        padding: 16px;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .top input {
+        font-family: inherit;
+        width: 84px;
+        text-align: center;
+        font-size: 20px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--fg);
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 6px 8px;
+        height: 40px;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        height: 40px;
+        min-width: 40px;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      #now {
+        margin-left: auto;
+        padding: 0 12px;
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      #phase {
+        font-size: 14px;
+        margin: 0 0 10px;
+        min-height: 20px;
+      }
+      .strip {
+        position: relative;
+        height: 36px;
+        display: flex;
+        align-items: center;
+      }
+      .strip .track {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 12px;
+        border-radius: 6px;
+        pointer-events: none;
+      }
+      .strip input {
+        appearance: none;
+        -webkit-appearance: none;
+        position: relative;
+        width: 100%;
+        height: 36px;
+        margin: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+      .strip input::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 6px;
+        height: 24px;
+        border-radius: 3px;
+        background: #fff;
+        box-shadow: 0 0 0 2px #0b0d12;
+      }
+      .strip input::-moz-range-thumb {
+        width: 6px;
+        height: 24px;
+        border: 0;
+        border-radius: 3px;
+        background: #fff;
+        box-shadow: 0 0 0 2px #0b0d12;
+      }
+      .ruler {
+        position: relative;
+        height: 64px;
+        overflow: hidden;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        touch-action: pan-y;
+        cursor: grab;
+        user-select: none;
+      }
+      .ruler:active {
+        cursor: grabbing;
+      }
+      .ruler canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .ruler::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        margin-left: -1px;
+        background: #fff;
+        box-shadow: 0 0 0 1px #0b0d12;
+      }
+      .rows {
+        margin-top: 12px;
+        border-top: 1px solid var(--border);
+        padding-top: 6px;
+      }
+      .rows button {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        width: 100%;
+        border: 0;
+        border-left: 3px solid transparent;
+        border-radius: 0;
+        padding: 0 8px;
+        font-size: 14px;
+      }
+      .rows button.on {
+        border-left-color: var(--accent);
+        background: #f5a62333;
+      }
+      .rows i {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="top">
+        <button id="minus" aria-label="1 minute earlier">-</button>
+        <input
+          id="time"
+          type="text"
+          inputmode="numeric"
+          maxlength="5"
+          size="5"
+          aria-label="Time, 24-hour"
+        />
+        <button id="plus" aria-label="1 minute later">+</button>
+        <button id="now">Now</button>
+      </div>
+      <p id="phase" aria-live="polite"></p>
+      <div class="strip">
+        <div class="track" id="track"></div>
+        <input id="day" type="range" min="0" max="1439" step="1" aria-label="Time of day" />
+      </div>
+      <div class="ruler" id="ruler"><canvas id="cv"></canvas></div>
+      <div class="rows" id="rows"></div>
+    </main>
+    <script>
+      // Bucharest, 26 Dec, sample times in minutes
+      const P = [
+        ['Night', 0, 437, '#1b2233'],
+        ['Blue hour', 437, 470, '#3f7fc0'],
+        ['Golden hour', 470, 525, '#f5a623'],
+        ['Soft light', 525, 585, '#f3cf86'],
+        ['Day', 585, 880, '#e9e4d0'],
+        ['Soft light', 880, 945, '#f3cf86'],
+        ['Golden hour', 945, 1001, '#f5a623'],
+        ['Blue hour', 1001, 1035, '#3f7fc0'],
+        ['Night', 1035, 1440, '#1b2233'],
+      ];
+      const EDGES = P.slice(1).map((p) => p[1]),
+        NOW = 690,
+        PX = 1;
+      let t = NOW;
+      const $ = (id) => document.getElementById(id),
+        f = (m) => String((m / 60) | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+      const at = (m) => P.findIndex((p) => m >= p[1] && m < p[2]),
+        clamp = (m) => Math.max(0, Math.min(1439, Math.round(m)));
+      $('track').style.background =
+        'linear-gradient(90deg,' +
+        P.map((p) => `${p[3]} ${p[1] / 14.4}% ${p[2] / 14.4}%`).join(',') +
+        ')';
+      P.forEach((p, i) => {
+        if (p[0] === 'Night') return;
+        const b = document.createElement('button');
+        b.dataset.i = i;
+        b.innerHTML = `<span><i style="background:${p[3]}"></i>${p[0]} ${p[2] <= 736 ? 'AM' : p[0] === 'Day' ? '' : 'PM'}</span><span>${f(p[1])} - ${f(p[2])}</span>`;
+        b.onclick = () => set(p[1]);
+        $('rows').append(b);
+      });
+      function draw() {
+        const c = $('cv'),
+          r = c.getBoundingClientRect(),
+          d = devicePixelRatio || 1;
+        c.width = r.width * d;
+        c.height = r.height * d;
+        const g = c.getContext('2d');
+        g.scale(d, d);
+        const x = (m) => r.width / 2 + (m - t) * PX;
+        g.fillStyle = '#0b0d12';
+        g.fillRect(0, 0, r.width, r.height);
+        for (const p of P) {
+          g.fillStyle = p[3];
+          g.fillRect(x(p[1]), 0, (p[2] - p[1]) * PX + 0.5, 22);
+        }
+        g.font = '12px system-ui';
+        g.textAlign = 'center';
+        for (let m = 0; m <= 1440; m += 10) {
+          const X = x(m);
+          if (X < -20 || X > r.width + 20) continue;
+          const h = m % 60 === 0;
+          g.fillStyle = h ? '#f3f1ea' : '#6b6e64';
+          g.fillRect(X, 22, 1, h ? 14 : m % 30 ? 6 : 10);
+          if (h) g.fillText(f(m % 1440), X, 54);
+        }
+      }
+      function set(m) {
+        t = clamp(m);
+        $('day').value = t;
+        $('day').setAttribute('aria-valuetext', f(t));
+        $('time').value = f(t);
+        const i = at(t),
+          n = P[i + 1];
+        $('phase').textContent =
+          (t === NOW ? 'Now: ' : 'At ' + f(t) + ': ') +
+          P[i][0] +
+          (n ? `. Next: ${n[0]} in ${((n[1] - t) / 60) | 0} h ${(n[1] - t) % 60} min` : '');
+        $('now').style.visibility = t === NOW ? 'hidden' : 'visible';
+        document
+          .querySelectorAll('.rows button')
+          .forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
+        draw();
+      }
+      const snap = (m, r) => {
+        const e = EDGES.find((e) => Math.abs(e - m) <= r);
+        return e === undefined ? m : e;
+      };
+      $('day').oninput = (e) => set(+e.target.value);
+      $('time').onfocus = (e) => e.target.select();
+      $('time').onchange = (e) => {
+        const q = /^(\d{1,2}):?(\d{2})$/.exec(e.target.value.trim());
+        set(q && +q[1] < 24 && +q[2] < 60 ? +q[1] * 60 + +q[2] : t);
+      };
+      $('minus').onclick = () => set(t - 1);
+      $('plus').onclick = () => set(t + 1);
+      $('now').onclick = () => set(NOW);
+      let s = null;
+      const R = $('ruler');
+      R.onpointerdown = (e) => {
+        s = { x: e.clientX, t };
+        R.setPointerCapture(e.pointerId);
+      };
+      R.onpointermove = (e) => {
+        if (s) set(s.t - (e.clientX - s.x) / PX);
+      };
+      R.onpointerup = () => {
+        if (s) {
+          s = null;
+          set(snap(t, 3));
+        }
+      };
+      R.onpointercancel = () => {
+        s = null;
+      };
+      addEventListener('resize', draw);
+      set(NOW);
+    </script>
+  </body>
+</html>
