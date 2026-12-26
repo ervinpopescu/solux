@@ -57,7 +57,7 @@ export default function SearchBox({ onPin, near }: Props) {
     setText(place.name);
     setSearching(false);
     close();
-    setRecent(addRecent(recent, place));
+    setRecent(addRecent(place));
     onPin(place.at);
   };
 

@@ -231,7 +231,7 @@ describe('parseCoords', () => {
 });
 
 describe('recent places', () => {
-  afterEach(() => localStorage.clear());
+  afterEach(clearRecent);
   const place = (n: number): Place => ({
     id: `osm:N${n}`,
     name: `P${n}`,
@@ -240,21 +240,33 @@ describe('recent places', () => {
   });
 
   it('keeps the last 5, newest first, with no duplicates', () => {
-    let list: Place[] = [];
-    for (const n of [1, 2, 3, 4, 5, 6, 4]) list = addRecent(list, place(n));
-    expect(list).toEqual(loadRecent());
+    for (const n of [1, 2, 3, 4, 5, 6, 4]) addRecent(place(n));
     expect(loadRecent().map((p) => p.name)).toEqual(['P4', 'P6', 'P5', 'P3', 'P2']);
     clearRecent();
     expect(loadRecent()).toEqual([]);
   });
 
-  it('keeps the places in memory when the storage is full', () => {
+  it('keeps the places that another tab added', () => {
+    addRecent(place(1));
+    localStorage.setItem('solux:recent:v1', JSON.stringify([place(2), place(1)]));
+    expect(addRecent(place(3)).map((p) => p.name)).toEqual(['P3', 'P2', 'P1']);
+    expect(loadRecent().map((p) => p.name)).toEqual(['P3', 'P2', 'P1']);
+  });
+
+  it('keeps the places in memory while the storage is full', () => {
+    addRecent(place(1));
     const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError');
     });
-    const list = addRecent(addRecent([], place(1)), place(2));
+    addRecent(place(2));
+    addRecent(place(3));
+    // The search box mounts again when a phone is turned, and reads the list.
+    expect(loadRecent().map((p) => p.name)).toEqual(['P3', 'P2', 'P1']);
     full.mockRestore();
-    expect(list.map((p) => p.name)).toEqual(['P2', 'P1']);
+    addRecent(place(4));
+    expect(localStorage.getItem('solux:recent:v1')).toContain('P2');
+    clearRecent();
+    expect(loadRecent()).toEqual([]);
   });
 
   it.each(['{bad', '{}', '[{"id":1}]', '[{"id":"a","name":"b","detail":"","at":{"lat":99}}]'])(

@@ -129,6 +129,23 @@ test('remembers the last places on this device', async ({ page }) => {
   await expect(options(page)).toHaveCount(0);
 });
 
+test('keeps the last places when the storage is full and the phone is turned', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'solux:recent:v1') throw new DOMException('full', 'QuotaExceededError');
+      save.call(this, key, value);
+    };
+  });
+  await box(page).fill('lond');
+  await options(page).nth(1).click();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(box(page)).toHaveValue('');
+  await box(page).focus();
+  await expect(options(page)).toHaveText([/London Lookout/]);
+});
+
 test('takes pasted coordinates', async ({ page }) => {
   await box(page).fill('33.9 S, 18.4 E');
   await box(page).press('Enter');

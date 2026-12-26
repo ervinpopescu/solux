@@ -14,8 +14,12 @@ function isPlace(v: unknown): v is Place {
   );
 }
 
+/** The list while the storage refuses it. The search box can mount again. */
+let unsaved: Place[] | null = null;
+
 /** The last places that the user opened, newest first. */
 export function loadRecent(): Place[] {
+  if (unsaved) return unsaved;
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
     return Array.isArray(raw) ? raw.filter(isPlace).slice(0, MAX_RECENT) : [];
@@ -24,18 +28,20 @@ export function loadRecent(): Place[] {
   }
 }
 
-/** `recent` with `place` in front. The caller keeps the list if storage fails. */
-export function addRecent(recent: Place[], place: Place): Place[] {
-  const next = [place, ...recent.filter((p) => p.id !== place.id)].slice(0, MAX_RECENT);
+/** Puts `place` in front of the stored list, which another tab can have changed. */
+export function addRecent(place: Place): Place[] {
+  const next = [place, ...loadRecent().filter((p) => p.id !== place.id)].slice(0, MAX_RECENT);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    unsaved = null;
   } catch {
-    // Storage is full or blocked. The search still works.
+    unsaved = next;
   }
   return next;
 }
 
 export function clearRecent(): void {
+  unsaved = null;
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {
