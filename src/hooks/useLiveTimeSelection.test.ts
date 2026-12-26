@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { useLiveTimeSelection } from './useLiveTimeSelection';
 import type { TimeOfDayReading } from './useTimeOfDay';
 
-const LIVE_TIME: TimeOfDayReading = { minutes: 600, minuteKey: 1000 };
+const LIVE_TIME: TimeOfDayReading = { minutes: 600, minuteKey: 1000, now: 1000 * 60_000 };
 
 describe('useLiveTimeSelection', () => {
   it('starts live and allows a manual selection', () => {
@@ -20,7 +20,7 @@ describe('useLiveTimeSelection', () => {
     const { result, rerender } = renderHook(({ t }) => useLiveTimeSelection(t), {
       initialProps: { t: LIVE_TIME },
     });
-    rerender({ t: { minutes: 601, minuteKey: 1001 } });
+    rerender({ t: { minutes: 601, minuteKey: 1001, now: 1001 * 60_000 } });
     expect(result.current.minutes).toBe(601);
   });
 
@@ -29,7 +29,7 @@ describe('useLiveTimeSelection', () => {
       initialProps: { t: LIVE_TIME },
     });
     act(() => result.current.select(720));
-    rerender({ t: { minutes: 601, minuteKey: 1001 } });
+    rerender({ t: { minutes: 601, minuteKey: 1001, now: 1001 * 60_000 } });
     expect(result.current.minutes).toBe(720);
     expect(result.current.isLive).toBe(false);
 
@@ -43,7 +43,7 @@ describe('useLiveTimeSelection', () => {
       initialProps: { t: LIVE_TIME },
     });
     act(() => result.current.select(720));
-    rerender({ t: { minutes: 300, minuteKey: 1000 } });
+    rerender({ t: { minutes: 300, minuteKey: 1000, now: 1000 * 60_000 } });
     expect(result.current.minutes).toBe(720);
   });
 });

@@ -78,6 +78,21 @@ test('selected time stays after a minute passes', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Now', exact: true })).toHaveCount(0);
 });
 
+test('live mode does not name a phase before it starts', async ({ page }) => {
+  await placePin(page);
+  // On this day the golden hour starts at 19:27:07 UTC.
+  await page.clock.setFixedTime(new Date('2026-06-20T19:27:00Z'));
+  await page.goto('/');
+  const phase = page.getByTestId('phase-now');
+  const slider = page.getByRole('slider');
+  await expect(phase).toContainText('Now: Soft light (PM)');
+  await expect(slider).toHaveAttribute('aria-valuetext', '20:27, soft light');
+
+  await page.clock.setFixedTime(new Date('2026-06-20T19:27:15Z'));
+  await expect(phase).toContainText('Now: Golden hour (PM)');
+  await expect(slider).toHaveAttribute('aria-valuetext', '20:27, golden hour');
+});
+
 test('a date is stored only when the user selects one', async ({ page }) => {
   const storedDate = () =>
     page.evaluate(() => JSON.parse(localStorage.getItem('solux:prefs:v1') ?? '{}').date);

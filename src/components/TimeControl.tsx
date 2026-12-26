@@ -3,7 +3,7 @@
 // screen readers use that one; the ruler is a pointer-only extra.
 
 import { lazy, Suspense, useRef, useState } from 'react';
-import type { DayBand } from '../solar/dayPhases';
+import type { DayBand, Tone } from '../solar/dayPhases';
 import { LIGHT_LABELS } from '../solar/phases';
 import { minutesToText, parseTimeText } from '../util/timeText';
 import styles from './TimeControl.module.css';
@@ -20,6 +20,8 @@ type TimeControlProps = {
   /** The present minute, or `null` when the shown date is not today. */
   nowMinute: number | null;
   bands: DayBand[];
+  /** The light at the shown instant. In live mode it can change in a minute. */
+  tone: Tone;
   showRuler: boolean;
   /** `step` is -1 or 1 for a move of one minute, and 0 for a selected time. */
   onSelect: (minutes: number, step?: number) => void;
@@ -39,12 +41,12 @@ export default function TimeControl({
   isLive,
   nowMinute,
   bands,
+  tone,
   showRuler,
   onSelect,
   onNow,
 }: TimeControlProps) {
   const text = minutesToText(minutes);
-  const tone = bands.find((b) => minutes >= b.fromMin && minutes < b.toMin)?.tone;
 
   return (
     <div className={styles.root} role="group" aria-label="Time of day at the pin">
@@ -92,7 +94,7 @@ export default function TimeControl({
             onSelect(next, Math.abs(next - minutes) === 1 ? next - minutes : 0);
           }}
           aria-label="Time of day"
-          aria-valuetext={tone ? `${text}, ${LIGHT_LABELS[tone].toLowerCase()}` : text}
+          aria-valuetext={`${text}, ${LIGHT_LABELS[tone].toLowerCase()}`}
         />
       </div>
 

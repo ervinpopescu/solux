@@ -23,7 +23,7 @@ import { useSolarData } from './hooks/useSolarData';
 import { useTimezone } from './hooks/useTimezone';
 import { useLiveTimeSelection } from './hooks/useLiveTimeSelection';
 import { useTimeOfDayReading } from './hooks/useTimeOfDay';
-import { dayBands, MINUTE_END_MS } from './solar/dayPhases';
+import { dayBands, MINUTE_END_MS, toneAt } from './solar/dayPhases';
 import {
   browserZone,
   formatTimeInZone,
@@ -182,17 +182,16 @@ export default function App() {
     () => shownMinute(effectiveDate, time.minutes, activeZone),
     [effectiveDate, time.minutes, activeZone],
   );
-  // The one instant that all views use. The present minute comes from the clock
-  // and not from the clock time, which occurs two times when clocks go back.
-  const nowKey = isNow ? minuteKey : null;
+  // The one instant that all views use. In live mode it is the clock, so no
+  // phase shows early. Not the clock time, which occurs two times when clocks go
+  // back. A selected minute means its last instant.
+  const now = isNow ? liveTime.now : null;
   const at = useMemo(() => {
     if (!pin) return null;
-    const minuteStart =
-      nowKey !== null
-        ? nowKey * 60_000
-        : instantAtMinute(effectiveDate, timeMinutes, zone).getTime();
+    if (now !== null) return new Date(now);
+    const minuteStart = instantAtMinute(effectiveDate, timeMinutes, zone).getTime();
     return new Date(minuteStart + MINUTE_END_MS);
-  }, [pin, nowKey, effectiveDate, timeMinutes, zone]);
+  }, [pin, now, effectiveDate, timeMinutes, zone]);
 
   const bands = useMemo(
     () => (pin ? dayBands(pin, effectiveDate, zone) : null),
@@ -280,12 +279,13 @@ export default function App() {
         controls={(open) => (
           <>
             {open && <Controls date={effectiveDate} onDateChange={setDate} pinZone={activeZone} />}
-            {bands && (
+            {pin && at && bands && (
               <TimeControl
                 minutes={timeMinutes}
                 isLive={isNow}
                 nowMinute={isToday ? liveTime.minutes : null}
                 bands={bands}
+                tone={toneAt(pin, at)}
                 showRuler={open}
                 onSelect={selectMinutes}
                 onNow={goNow}
