@@ -1,6 +1,6 @@
 // Shared domain types for Solux.
 //
-// These are intentionally pure data shapes — no React, no map library — so they
+// These are intentionally pure data shapes — no React, no map library - so they
 // can be reused across the solar calculation, timezone, storage, and UI
 // layers without dragging in unrelated dependencies.
 

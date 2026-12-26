@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Solux is a pure-frontend Progressive Web App (Vite + React 18 + TypeScript) that calculates
+Solux is a pure-frontend Progressive Web App (Vite + TypeScript, with the React API on Preact) that calculates
 solar phase times for any location on an interactive map. MapLibre GL JS
 renders the vector-tile map with 3D buildings; a custom WebGL
 layer draws the 3D sun path arc. No backend, no accounts, no build-time
@@ -44,9 +44,17 @@ Always run `npm test` and `npx tsc -b` (or `just check`) before considering a ta
 ```
 src/
   types.ts              shared domain types (LatLng, SolarTimes, Prefs, …)
-  solar/calc.ts         pure SunCalc wrapper → SolarTimes; no React, no I/O
-  timezone/lookup.ts    tz-lookup wrapper → IANA zone string
-  storage/prefs.ts      typed localStorage adapter
+  solar/
+    calc.ts             pure SunCalc wrapper → SolarTimes; no React, no I/O
+    phases.ts           phase labels, current/next phase at an instant
+    dayPhases.ts        light bands of one day for the time strip and ruler
+  timezone/lookup.ts    packed offline zone table → IANA zone string
+  storage/prefs.ts      typed localStorage adapter; drops a stored date in the past
+  search/
+    photon.ts           suggestions (loaded on first use)
+    nominatim.ts        explicit search, only on Enter when Photon fails
+    coords.ts           pasted coordinates → LatLng
+    recent.ts           last places in localStorage
   util/zoneDate.ts      Intl.DateTimeFormat helpers (isoDateInZone, formatTimeInZone, …)
   buildings/
     overpass.ts         Overpass QL fetch → Obstruction[]
@@ -55,16 +63,19 @@ src/
     effective.ts        HorizonProfile + SolarTimes → visibility-clipped SolarTimes
     cache.ts            localStorage cache for HorizonProfile (~500 m grid, 30-day TTL)
   hooks/
-    usePrefs.ts         persisted pin / date / displayMode state
+    usePrefs.ts         persisted pin / date state
     useSolarData.ts     memoised computeSolarTimes
     useTimezone.ts      memoised ianaZoneFor
     useHorizon.ts       async Overpass pipeline: idle → loading → ready | error
     useEffectiveSolarTimes.ts  memoised applyHorizonToSolarTimes
     useMediaQuery.ts    CSS media query subscription
     useTimeOfDay.ts     current minute in a requested IANA timezone
-    useLiveTimeSelection.ts  slider override reset by clock and zone changes
+    useLiveTimeSelection.ts  follows the clock until the user selects a time;
+                        goLive() goes back to the clock
+    usePlaceSearch.ts   search state: debounce, abort, fallback
   map/
-    MapLibreView.tsx    MapLibre GL JS map, click-to-pin, popup, 3D buildings & ground shadows
+    MapLibreView.tsx    MapLibre GL JS map, click-to-pin, camera padding, 3D buildings &
+                        ground shadows
     MapLibreView.module.css
     arcGeometry.ts      Pure functions: sun→XYZ, phase classification, arc samples
     arcGeometry.test.ts
@@ -78,11 +89,14 @@ src/
       sunPathLayer.ts   WebGL CustomLayerInterface: arc tube + sphere
       shadowLayer.ts    WebGL CustomLayerInterface: stencil ground shadows
   components/
-    Controls.tsx        date picker + presets + view-mode selector
+    Shell.tsx           the one layout: left panel, or phone search + bottom sheet;
+                        reports the covered map area (MapInset)
+    Controls.tsx        date picker + presets
+    TimeControl.tsx     time field, day strip, Now button
+    TimeRuler.tsx       ruler for exact minutes (lazy; pointer only)
+    SearchBox.tsx       place search combobox + current location
     SolarInfo.tsx       phase list with TZ disclosure + building-adjusted values
-    display/            four layout wrappers (FloatingCard, BottomDrawer,
-                          SidePanel, MarkerPopup)
-  App.tsx               orchestrates all hooks and picks the active wrapper
+  App.tsx               orchestrates all hooks and fills the Shell
 ```
 
 ## Key conventions
@@ -115,15 +129,26 @@ are defined in `src/styles/global.css` (`--bg`, `--fg`, `--accent`, `--blue`,
 `--border`, …). Use those variables; don't hard-code hex values in component
 CSS.
 
-**Mobile layout**
-On `max-width: 640px`:
+**Layout**
+`Shell` has the only two forms of the app, split at `max-width: 640px`:
 
-- `App` forces `displayMode = 'drawer'` regardless of stored prefs
-- `Controls` hides the view-mode selector and the SOLUX brand label
-- `BottomDrawer` starts collapsed (`startCollapsed` prop) so the map fills
-  the screen on load
-- Leaflet zoom controls are pushed to `top: 104px` to clear the floating bar
+- Wide: one scrolling panel on the left, 360 px (320 px on a phone on its side)
+- Phone: search at the top, sheet at the bottom. The sheet starts closed and
+  then shows sunrise, sunset, the time field and the day strip. The date, the
+  ruler and the phases are in the open sheet
+- `Shell` reports the covered area as a `MapInset`. `MapLibreView` uses it as
+  camera padding and to place the MapLibre buttons and the attribution. Do not
+  put fixed offsets for them in CSS
 - All interactive elements have a minimum touch target of 36 px
+
+**Selected time and date**
+The time follows the clock at the pin until the user selects one, and holds it
+until they press **Now**. An empty stored date means "today at the pin". A
+stored date in the past becomes empty on the next visit.
+
+**First load**
+The first sun times must not wait for the map. Load code that the first view
+does not need with a dynamic `import()`, and catch a failed chunk.
 
 **3D arc layer**
 `sunPathLayer.ts` shares MapLibre's WebGL context via `CustomLayerInterface`
@@ -146,7 +171,8 @@ metres to dimensionless mercator units.
 
 **localStorage keys**
 
-- `solux:prefs:v1` — user preferences (pin, date, displayMode)
+- `solux:prefs:v1` - user preferences (pin, date); other stored fields are ignored
+- `solux:recent:v1` - last places from the search
 - `solux:horizon:v5:<lat>,<lng>,<radius>` — cached HorizonProfile
 
 Bump the version suffix if the stored shape changes in a breaking way.
@@ -165,7 +191,9 @@ What to test:
 What not to test here:
 
 - Overpass network fetches (mock at the `fetch` boundary if needed)
-- React component rendering (the pure-function layer is the meaningful logic)
+- React component rendering (the pure-function layer is the meaningful logic).
+  Layout and user flows are in the Playwright tests in `e2e/`; run them with
+  `E2E_PORT=<free port> npm run test:e2e` when another app holds port 4173
 
 ## Adding a new solar phase
 
