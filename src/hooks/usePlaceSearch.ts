@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseCoords } from '../search/coords';
-import { searchNominatim } from '../search/nominatim';
-import { searchPhoton } from '../search/photon';
 import type { Place } from '../search/types';
 import type { LatLng } from '../types';
 
@@ -14,6 +12,13 @@ export type SearchState = {
   status: 'idle' | 'loading' | 'ready' | 'empty' | 'error' | 'enter_only';
   places: Place[];
 };
+
+// The search servers are needed only after typing starts, so their code is not
+// in the first load.
+const searchPhoton = async (q: string, near: LatLng | null, signal: AbortSignal) =>
+  (await import('../search/photon')).searchPhoton(q, near, signal);
+const searchNominatim = async (q: string, signal: AbortSignal) =>
+  (await import('../search/nominatim')).searchNominatim(q, signal);
 
 const IDLE: SearchState = { status: 'idle', places: [] };
 

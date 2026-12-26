@@ -2,11 +2,14 @@
 // ruler for exact moves. The strip is a native range input, so keyboards and
 // screen readers use that one; the ruler is a pointer-only extra.
 
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import type { DayBand, Tone } from '../solar/dayPhases';
 import { minutesToText, parseTimeText } from '../util/timeText';
-import TimeRuler from './TimeRuler';
 import styles from './TimeControl.module.css';
+
+// An extra to the strip, so it does not delay the first sun times. Without a
+// catch, a failed chunk unmounts the app.
+const TimeRuler = lazy(() => import('./TimeRuler').catch(() => ({ default: () => <></> })));
 
 const TONE_LABELS: Record<Tone, string> = {
   night: 'night',
@@ -96,7 +99,11 @@ export default function TimeControl({
         />
       </div>
 
-      {showRuler && <TimeRuler minutes={minutes} bands={bands} onSelect={onSelect} />}
+      {showRuler && (
+        <Suspense fallback={<div className={styles.ruler} />}>
+          <TimeRuler minutes={minutes} bands={bands} onSelect={onSelect} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -58,13 +58,19 @@
   cursor: grabbing;
 }
 
-/* On mobile the full-width Controls + Search stack occupies the top strip and
- * would otherwise cover the top-right zoom/compass buttons. Push those below
- * the stack. 144px clears the tallest case (a two-row bar + the search row);
- * the display-mode select is hidden on mobile so the bar never grows past two
- * rows. */
-@media (max-width: 640px) {
-  .map :global(.maplibregl-ctrl-top-right) {
-    top: calc(144px + env(safe-area-inset-top));
+/* Keep the map's own controls in the part that the panels do not cover. */
+.map :global(.maplibregl-ctrl-top-right) {
+  top: var(--inset-top, 0);
+  right: env(safe-area-inset-right);
+}
+.map :global(.maplibregl-ctrl-bottom-right) {
+  bottom: var(--inset-bottom, 0);
+  max-width: calc(100% - var(--inset-left, 0px));
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .map :global(.maplibregl-ctrl-group button) {
+    width: 40px;
+    height: 40px;
   }
 }

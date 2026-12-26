@@ -18,10 +18,7 @@ function gate(): Gate {
 
 async function prepareTineretului(page: Page): Promise<void> {
   await page.addInitScript((pin) => {
-    localStorage.setItem(
-      'solux:prefs:v1',
-      JSON.stringify({ pin, date: '2099-06-20', displayMode: 'card' }),
-    );
+    localStorage.setItem('solux:prefs:v1', JSON.stringify({ pin, date: '2099-06-20' }));
   }, PIN);
 
   await page.route('**/tiles.openfreemap.org/styles/liberty', (route) =>

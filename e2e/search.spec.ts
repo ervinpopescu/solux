@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
   await mockNetwork(page);
   nominatimCalls = 0;
   page.on('request', (r) => {
-    if (r.url().includes('nominatim')) nominatimCalls++;
+    if (r.url().includes('nominatim.openstreetmap.org')) nominatimCalls++;
   });
   await page.goto('/');
 });

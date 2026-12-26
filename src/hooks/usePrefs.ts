@@ -13,14 +13,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PREFS, dropPastDate, loadPrefs, savePrefs } from '../storage/prefs';
 import { ianaZoneFor } from '../timezone/lookup';
-import type { DisplayMode, LatLng, Prefs } from '../types';
+import type { LatLng, Prefs } from '../types';
 import { browserZone, isoDateInZone } from '../util/zoneDate';
 
 export type PrefsApi = {
   prefs: Prefs;
   setPin: (pin: LatLng | null) => void;
   setDate: (iso: string) => void;
-  setDisplayMode: (m: DisplayMode) => void;
 };
 
 export function usePrefs(): PrefsApi {
@@ -45,9 +44,5 @@ export function usePrefs(): PrefsApi {
     setPrefs((p) => ({ ...p, date: iso }));
   }, []);
 
-  const setDisplayMode = useCallback((displayMode: DisplayMode) => {
-    setPrefs((p) => ({ ...p, displayMode }));
-  }, []);
-
-  return { prefs, setPin, setDate, setDisplayMode };
+  return { prefs, setPin, setDate };
 }

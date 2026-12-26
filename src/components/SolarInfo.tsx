@@ -2,10 +2,8 @@
 // SolarInfo
 // ==============================================================================
 //
-// The actual content block of times. Identical content is shown in all four
-// display modes (card, drawer, panel, popup) so this component is the single
-// source of truth for layout, copy, and — critically — the *timezone
-// disclosure* that tells the user whose clock the displayed times refer to.
+// The list of times, with the *timezone disclosure* that tells the user whose
+// clock the displayed times refer to.
 //
 // Why the disclosure matters: a photographer in San Francisco planning a
 // shoot in Reykjavik should never have to wonder whether "06:42" is shown in
@@ -171,7 +169,6 @@ export default function SolarInfo({
   }
 
   const fallback = zone === UTC_FALLBACK;
-  const labelMissing = (v: string) => v === '—';
 
   const shown = effective ?? times;
   // Times are shown in whole minutes. Read the light at the end of the selected
@@ -211,6 +208,7 @@ export default function SolarInfo({
       dot,
       adjusted: picked.adjusted,
       blocked: picked.blocked,
+      missing: !picked.blocked && !picked.value,
       deltaLabel,
       geomDisplay: picked.adjusted ? fmtTime(geom, zone) : undefined,
       goTo: onShownDay(picked.value),
@@ -228,6 +226,7 @@ export default function SolarInfo({
       dot,
       adjusted: picked.adjusted,
       blocked: picked.blocked,
+      missing: !picked.blocked && !picked.value,
       geomDisplay: picked.adjusted ? fmtWindow(geom, zone) : undefined,
       goTo: onShownDay(picked.value?.start),
     };
@@ -274,14 +273,6 @@ export default function SolarInfo({
       ],
     },
   ];
-
-  // Mark missing values so the UI can dim them and explain. Blocked rows
-  // also render via the "missing" treatment but with their own copy.
-  for (const section of rows) {
-    for (const item of section.items) {
-      if (labelMissing(item.value) && !item.blocked) item.missing = true;
-    }
-  }
 
   const hoverTitle = `Time in ${zone} (${offsetLabel}) — the local clock at this location.`;
 
@@ -487,16 +478,9 @@ function BuildingsStatus({ horizon }: { horizon: HorizonState }) {
   // Plural/singular handled inline to avoid a helper that's used once.
   const bLabel = p.buildingCount === 1 ? '1 building' : `${p.buildingCount} buildings`;
   const tLabel = p.treeCount === 1 ? '1 tree' : `${p.treeCount} trees`;
-  let obstructionSummary: string;
-  if (p.buildingCount > 0 && p.treeCount > 0) {
-    obstructionSummary = `${bLabel}, ${tLabel}`;
-  } else if (p.buildingCount > 0) {
-    obstructionSummary = bLabel;
-  } else if (p.treeCount > 0) {
-    obstructionSummary = tLabel;
-  } else {
-    obstructionSummary = 'no nearby obstructions';
-  }
+  const obstructionSummary =
+    [p.buildingCount > 0 && bLabel, p.treeCount > 0 && tLabel].filter(Boolean).join(', ') ||
+    'no nearby obstructions';
 
   return (
     <div className={styles.buildingsStatus}>

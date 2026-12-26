@@ -13,7 +13,7 @@
 // We export both the generic load/save primitives and a domain-specific
 // `Prefs` shape so call sites stay tidy.
 
-import type { DisplayMode, LatLng, Prefs } from '../types';
+import type { LatLng, Prefs } from '../types';
 
 const STORAGE_KEY = 'solux:prefs:v1';
 
@@ -23,7 +23,6 @@ export const DEFAULT_PREFS: Prefs = {
   // resolves this lazily at render time so a long-running tab doesn't get
   // stuck on yesterday's date after midnight.
   date: '',
-  displayMode: 'card',
 };
 
 // Cheap shape validation. We accept anything that looks plausibly like a
@@ -49,17 +48,12 @@ export function isLatLng(v: unknown): v is LatLng {
   );
 }
 
-function isDisplayMode(v: unknown): v is DisplayMode {
-  return v === 'card' || v === 'drawer' || v === 'panel' || v === 'popup';
-}
-
 function coercePrefs(raw: unknown): Prefs {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_PREFS;
   const r = raw as Record<string, unknown>;
   return {
     pin: isLatLng(r.pin) ? { lat: r.pin.lat, lng: r.pin.lng } : null,
     date: typeof r.date === 'string' ? r.date : '',
-    displayMode: isDisplayMode(r.displayMode) ? r.displayMode : 'card',
   };
 }
 

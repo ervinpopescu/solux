@@ -2,7 +2,6 @@ import {
   MapLibreMap,
   Marker,
   NavigationControl,
-  Popup,
   setWorkerUrl,
   type MapMouseEvent,
   type MapSourceDataEvent,
@@ -12,9 +11,8 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 
 setWorkerUrl(maplibreWorkerUrl);
 import * as SunCalc from 'suncalc';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import type { HorizonProfile, Obstruction, LatLng, SolarTimes } from '../types';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef } from 'react';
+import type { HorizonProfile, LatLng, MapInset, Obstruction, SolarTimes } from '../types';
 import { sunExposureAt, type SunExposure } from '../solar/exposure';
 import styles from './MapLibreView.module.css';
 import {
@@ -42,6 +40,7 @@ const OPENMAPTILES_SOURCE_ID = 'openmaptiles';
 const BUILDING_LAYER_ID = 'solux-buildings-3d';
 const TILE_SHADOW_REFRESH_DEBOUNCE_MS = 150;
 const RAD = Math.PI / 180;
+const NO_INSET: MapInset = { top: 0, right: 0, bottom: 0, left: 0 };
 
 function pinKey(pin: LatLng): string {
   return `${pin.lat},${pin.lng}`;
@@ -120,8 +119,8 @@ export type MapLibreViewProps = {
   onPin: (latLng: LatLng) => void;
   /** Called after each camera move. Must be stable. */
   onCenter?: (center: LatLng, zoom: number) => void;
-  /** ReactNode rendered inside a MapLibre Popup when display mode is 'popup'. */
-  popupContent?: ReactNode;
+  /** The part of the map that panels cover. The pin is centered in the rest. */
+  inset?: MapInset;
   // 3D arc props — optional so the component degrades gracefully
   solarTimes?: SolarTimes | null;
   dayStartUtc?: Date | null;
@@ -138,7 +137,7 @@ export default function MapLibreView({
   pin,
   onPin,
   onCenter,
-  popupContent,
+  inset = NO_INSET,
   solarTimes,
   dayStartUtc,
   at,
@@ -153,12 +152,8 @@ export default function MapLibreView({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
-  const popupRef = useRef<Popup | null>(null);
-  const popupRootRef = useRef<Root | null>(null);
-  const popupClosedByUserRef = useRef(false);
-  const popupPinKeyRef = useRef<string | null>(null);
-  const programmaticCloseRef = useRef(false);
   const onPinRef = useRef(onPin);
+  const insetRef = useRef(inset);
   const sunPathRef = useRef<SunPathLayerHandle | null>(null);
   const shadowRef = useRef<ShadowLayerHandle | null>(null);
   // Latest sun position, so a shadow layer added asynchronously (after
@@ -217,6 +212,7 @@ export default function MapLibreView({
   // latest prop without being in the init useEffect's dependency array.
   useEffect(() => {
     onPinRef.current = onPin;
+    insetRef.current = inset;
   });
 
   // ── Map initialisation (once) ──────────────────────────────────────────
@@ -272,7 +268,6 @@ export default function MapLibreView({
     });
 
     return () => {
-      popupRootRef.current?.unmount();
       if (sunPathRef.current && mapRef.current?.getLayer(SUN_PATH_LAYER_ID)) {
         mapRef.current?.removeLayer(SUN_PATH_LAYER_ID);
       }
@@ -344,7 +339,13 @@ export default function MapLibreView({
     // taps feel instantaneous even on slow mobile CPUs.
     return afterNextPaint(() => {
       if (mapRef.current === map) {
-        map.flyTo({ center: [pin.lng, pin.lat], zoom: 15, pitch: 60, duration: 1000 });
+        map.flyTo({
+          center: [pin.lng, pin.lat],
+          zoom: 15,
+          pitch: 60,
+          duration: 1000,
+          padding: insetRef.current,
+        });
       }
     });
   }, [pin]);
@@ -368,72 +369,21 @@ export default function MapLibreView({
     badge.className = `${styles.exposureBadge} ${styles[variant]}`;
   }, [exposure]);
 
-  // ── Popup: update when content or pin changes ──────────────────────────
+  // ── Keep the pin in the middle of the uncovered part ────────────────────
   useEffect(() => {
     const map = mapRef.current;
-    const currentPinKey = pin ? pinKey(pin) : null;
-    const pinChanged = currentPinKey !== popupPinKeyRef.current;
-
-    const removePopup = () => {
-      programmaticCloseRef.current = true;
-      try {
-        popupRef.current?.remove();
-        popupRootRef.current?.unmount();
-        popupRef.current = null;
-        popupRootRef.current = null;
-      } finally {
-        programmaticCloseRef.current = false;
-      }
+    if (!map) return;
+    const apply = () => map.easeTo({ padding: inset, duration: 200 });
+    // A new camera move would stop a flight to a pin, so wait for its end.
+    if (!map.isMoving()) {
+      apply();
+      return;
+    }
+    map.once('moveend', apply);
+    return () => {
+      map.off('moveend', apply);
     };
-
-    if (pinChanged) {
-      popupPinKeyRef.current = currentPinKey;
-      popupClosedByUserRef.current = false;
-      removePopup();
-    }
-
-    if (!map || !pin || !popupContent) {
-      removePopup();
-      popupClosedByUserRef.current = false;
-      return;
-    }
-
-    // If popup is already mounted, re-render into existing root without recreating MapLibre Popup
-    if (popupRootRef.current && popupRef.current) {
-      popupRootRef.current.render(popupContent);
-      return;
-    }
-
-    // If user closed the popup for this pin, do not reopen on content updates
-    if (popupClosedByUserRef.current) {
-      return;
-    }
-
-    const el = document.createElement('div');
-    const root = createRoot(el);
-    root.render(popupContent);
-    popupRootRef.current = root;
-
-    const popup = new Popup({
-      closeOnClick: false,
-      maxWidth: '320px',
-      offset: [0, -44], // clear the marker tip
-    })
-      .setDOMContent(el)
-      .setLngLat([pin.lng, pin.lat])
-      .addTo(map);
-
-    popup.on('close', () => {
-      if (!programmaticCloseRef.current) {
-        popupClosedByUserRef.current = true;
-      }
-      popupRootRef.current?.unmount();
-      popupRootRef.current = null;
-      popupRef.current = null;
-    });
-
-    popupRef.current = popup;
-  }, [popupContent, pin]);
+  }, [inset]);
 
   // ── Building shadows: add/remove the layer when the pin changes ───────────
   //
@@ -635,5 +585,13 @@ export default function MapLibreView({
     }
   }, [timeMinutes]);
 
-  return <div ref={containerRef} className={styles.map} data-testid="shadow-map" />;
+  const insetVars = {
+    '--inset-top': `${inset.top}px`,
+    '--inset-bottom': `${inset.bottom}px`,
+    '--inset-left': `${inset.left}px`,
+  } as CSSProperties;
+
+  return (
+    <div ref={containerRef} className={styles.map} style={insetVars} data-testid="shadow-map" />
+  );
 }

@@ -34,7 +34,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const wait = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+    // The code for each search server loads on its first use.
+    await vi.dynamicImportSettled();
+  });
 const setup = (query: string) =>
   renderHook(({ q }) => usePlaceSearch(q, near), { initialProps: { q: query } });
 
@@ -79,6 +84,7 @@ describe('usePlaceSearch', () => {
 
     act(() => result.current.submit());
     expect(result.current.status).toBe('loading');
+    await wait(0);
     expect(replies[1].url.hostname).toBe('nominatim.openstreetmap.org');
     replies[1].reject(new Error('offline'));
     await wait(0);

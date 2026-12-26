@@ -63,6 +63,7 @@ test('exposure badge reflects the computed sun/shadow state', async ({ page }) =
 });
 
 test('selected time stays after a minute passes', async ({ page }) => {
+  await placePin(page);
   await page.clock.install({ time: new Date('2026-06-20T08:30:00Z') });
   await page.goto('/');
   const slider = page.getByRole('slider');

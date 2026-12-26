@@ -1,48 +1,28 @@
 .wrap {
-  position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
-  left: calc(12px + env(safe-area-inset-left));
+  position: relative; /* anchors the results list */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  z-index: 1000;
 }
 
 .inputWrap {
   position: relative;
+  flex: 1;
   display: flex;
   align-items: center;
 }
 
-@media (max-width: 640px) {
-  .wrap {
-    /* Flows below the Controls bar inside the fixed top-stack column (see
-     * App.module.css). `relative` (not static) keeps the results dropdown,
-     * which is absolutely positioned, anchored to this box. */
-    position: relative;
-    top: auto;
-    left: auto;
-    right: auto;
-    width: 100%;
-  }
-
-  .inputWrap {
-    flex: 1;
-  }
-}
-
 .input {
-  width: 240px;
+  width: 100%;
+  min-height: 40px;
   padding: 8px 36px 8px 12px; /* right padding leaves room for the clear button */
-  background: rgba(11, 13, 18, 0.78);
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--fg);
   font: inherit;
   font-size: 14px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   box-shadow: var(--shadow);
   outline: none;
   transition: border-color 120ms;
@@ -159,9 +139,7 @@
 
 @media (max-width: 640px) {
   .input {
-    width: 100%;
     font-size: 16px; /* prevent iOS zoom-on-focus */
-    min-height: 40px;
   }
 }
 
@@ -172,13 +150,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(11, 13, 18, 0.78);
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--fg);
   cursor: pointer;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   box-shadow: var(--shadow);
   transition:
     border-color 120ms,

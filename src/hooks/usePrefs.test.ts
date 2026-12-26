@@ -12,11 +12,10 @@ describe('usePrefs', () => {
   });
 
   it('lazily initialises from persisted preferences', () => {
-    savePrefs({ pin: { lat: 48.8566, lng: 2.3522 }, date: '2099-06-21', displayMode: 'panel' });
+    savePrefs({ pin: { lat: 48.8566, lng: 2.3522 }, date: '2099-06-21' });
     const { result } = renderHook(() => usePrefs());
     expect(result.current.prefs.pin).toEqual({ lat: 48.8566, lng: 2.3522 });
     expect(result.current.prefs.date).toBe('2099-06-21');
-    expect(result.current.prefs.displayMode).toBe('panel');
   });
 
   it('drops a stored date that is in the past', () => {
@@ -32,15 +31,12 @@ describe('usePrefs', () => {
     expect(loadPrefs().pin).toEqual({ lat: 40.7128, lng: -74.006 });
   });
 
-  it('setDate and setDisplayMode update state and persist', () => {
+  it('setDate updates state and persists', () => {
     const { result } = renderHook(() => usePrefs());
     act(() => result.current.setDate('2025-01-02'));
-    act(() => result.current.setDisplayMode('drawer'));
     expect(result.current.prefs.date).toBe('2025-01-02');
-    expect(result.current.prefs.displayMode).toBe('drawer');
 
     const persisted = loadPrefs();
     expect(persisted.date).toBe('2025-01-02');
-    expect(persisted.displayMode).toBe('drawer');
   });
 });
