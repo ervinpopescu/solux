@@ -13,7 +13,8 @@
 // We export both the generic load/save primitives and a domain-specific
 // `Prefs` shape so call sites stay tidy.
 
-import type { DisplayMode, LatLng, Prefs } from '../types';
+import type { LatLng, Prefs } from '../types';
+import { isIsoDate } from '../util/zoneDate';
 
 const STORAGE_KEY = 'solux:prefs:v1';
 
@@ -23,13 +24,12 @@ export const DEFAULT_PREFS: Prefs = {
   // resolves this lazily at render time so a long-running tab doesn't get
   // stuck on yesterday's date after midnight.
   date: '',
-  displayMode: 'card',
 };
 
 // Cheap shape validation. We accept anything that looks plausibly like a
 // Prefs object and fall back to defaults for anything weird. This protects
 // against e.g. a future schema change being read by an older client.
-function isLatLng(v: unknown): v is LatLng {
+export function isLatLng(v: unknown): v is LatLng {
   if (
     typeof v !== 'object' ||
     v === null ||
@@ -49,17 +49,12 @@ function isLatLng(v: unknown): v is LatLng {
   );
 }
 
-function isDisplayMode(v: unknown): v is DisplayMode {
-  return v === 'card' || v === 'drawer' || v === 'panel' || v === 'popup';
-}
-
 function coercePrefs(raw: unknown): Prefs {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_PREFS;
   const r = raw as Record<string, unknown>;
   return {
     pin: isLatLng(r.pin) ? { lat: r.pin.lat, lng: r.pin.lng } : null,
     date: typeof r.date === 'string' ? r.date : '',
-    displayMode: isDisplayMode(r.displayMode) ? r.displayMode : 'card',
   };
 }
 
@@ -72,6 +67,15 @@ export function loadPrefs(): Prefs {
     // Storage disabled, JSON malformed, or any other access error → defaults.
     return DEFAULT_PREFS;
   }
+}
+
+/**
+ * A stored date before today is an old plan, so the next visit starts at today
+ * again. `todayAtPin` is ISO `yyyy-mm-dd`, which sorts as text.
+ */
+export function dropPastDate(prefs: Prefs, todayAtPin: string): Prefs {
+  const keep = isIsoDate(prefs.date) && prefs.date >= todayAtPin;
+  return keep ? prefs : { ...prefs, date: '' };
 }
 
 export function savePrefs(prefs: Prefs): void {

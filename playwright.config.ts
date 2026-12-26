@@ -2,10 +2,12 @@ import { defineConfig, devices } from '@playwright/test';
 
 // End-to-end tests run against a production build served by `vite preview`,
 // so we exercise the same bundle users get rather than the dev server. All
-// external network (Nominatim, Overpass, map tiles) is mocked per-test in
+// external network (Photon, Overpass, map tiles) is mocked per-test in
 // e2e/helpers.ts, so these tests are hermetic and need no API access.
 
-const PORT = 4173;
+// Set E2E_PORT when another local server holds the default port: the config
+// reuses any server it finds there, so tests could run against another app.
+const PORT = Number(process.env.E2E_PORT ?? 4173);
 
 export default defineConfig({
   testDir: './e2e',

@@ -1,0 +1,128 @@
+/* ── Wide screens: one panel on the left ─────────────────────── */
+.panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 800;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: calc(360px + env(safe-area-inset-left));
+  padding: calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))
+    calc(16px + env(safe-area-inset-left));
+  overflow-y: auto;
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+/* The children keep their height; the panel scrolls. */
+.panel > * {
+  flex-shrink: 0;
+}
+
+/* A phone on its side. */
+@media (max-height: 500px) {
+  .panel {
+    width: calc(320px + env(safe-area-inset-left));
+    gap: 10px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+  .brand {
+    display: none;
+  }
+}
+
+.brand {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+/* ── Phones: search at the top, sheet at the bottom ──────────── */
+.top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 0
+    calc(8px + env(safe-area-inset-left));
+}
+
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 800;
+  display: flex;
+  flex-direction: column;
+  max-height: 60vh;
+  max-height: 60dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.handleRow {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 0;
+}
+
+.handle {
+  width: 56px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--fg-faint);
+}
+
+.handleRow:hover .handle,
+.handleRow:focus-visible .handle {
+  background: var(--accent);
+}
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 14px 10px;
+}
+
+.controls:empty {
+  display: none;
+}
+
+.body {
+  padding: 10px 14px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.body[hidden] {
+  display: none;
+}

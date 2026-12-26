@@ -187,33 +187,6 @@ function getZoneHelper(timeZone: string): ZoneOffsetHelper {
 }
 
 /**
- * Resolves a local wall-clock minute of day (0..1439) to the corresponding UTC Date instant,
- * correctly accounting for daylight saving time (DST) transitions (23-hour spring-forward
- * or 25-hour fall-back days).
- */
-export function dateForMinuteOfDay(
-  dayStartUtc: Date,
-  minuteOfDay: number,
-  timeZone?: string,
-): Date {
-  if (!timeZone || timeZone === 'UTC') {
-    return new Date(dayStartUtc.getTime() + minuteOfDay * 60_000);
-  }
-  try {
-    const helper = getZoneHelper(timeZone);
-    const offsetStart = helper.getOffsetMs(dayStartUtc);
-    const estEndUtc = new Date(dayStartUtc.getTime() + 25 * 3600_000);
-    const offsetEnd = helper.getOffsetMs(estEndUtc);
-    if (offsetStart === offsetEnd) {
-      return new Date(dayStartUtc.getTime() + minuteOfDay * 60_000);
-    }
-    return helper.dateForMinuteOfDay(dayStartUtc, minuteOfDay);
-  } catch {
-    return new Date(dayStartUtc.getTime() + minuteOfDay * 60_000);
-  }
-}
-
-/**
  * Creates a resolver mapping local wall-clock minuteOfDay to UTC Date instants,
  * short-circuiting to linear minute offsets on days without DST transitions.
  */
@@ -274,21 +247,10 @@ export function buildArcSamples(
   return samples;
 }
 
-/**
- * Returns the (xM, yM, zM) position of the sun at `minuteOfDay`, or null
- * if the sun is below the horizon at that time.
- */
-export function sunPositionAtMinute(
-  pin: LatLng,
-  dayStartUtc: Date,
-  minuteOfDay: number,
-  timeZone?: string,
-): [number, number, number] | null {
-  const zone = timeZone ?? ianaZoneFor(pin);
-  const t = dateForMinuteOfDay(dayStartUtc, minuteOfDay, zone);
-  const pos = sunPositionRadians(t, pin);
-  if (pos.altitude <= 0) return null;
-  return sunToThreeXYZ(pos.azimuth, pos.altitude);
+/** The (xM, yM, zM) position of the sun at `when`, or null if it is below the horizon. */
+export function sunPositionAt(pin: LatLng, when: Date): [number, number, number] | null {
+  const pos = sunPositionRadians(when, pin);
+  return pos.altitude <= 0 ? null : sunToThreeXYZ(pos.azimuth, pos.altitude);
 }
 
 // ── Event waypoint markers ───────────────────────────────────────────────────

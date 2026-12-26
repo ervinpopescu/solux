@@ -58,14 +58,64 @@
   margin-top: 4px;
 }
 
-.rows {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 12px;
+.now {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .row {
-  display: contents;
+  display: grid;
+  grid-template-columns: 1fr 36px;
+  align-items: center;
+  border-left: 3px solid transparent;
+}
+
+.go {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 0 8px;
+  text-align: left;
+}
+
+button.go {
+  border: none;
+  border-radius: 6px;
+}
+
+.info {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+}
+
+.info span {
+  width: 18px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-style: italic;
+  line-height: 16px;
+}
+
+.row[data-state='current'] {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.row[data-state='next'] {
+  border-left-color: var(--border);
+}
+
+.row[data-state] .label {
+  color: var(--fg);
 }
 
 .row:hover .label,
@@ -99,13 +149,12 @@
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--fg-faint);
-  grid-column: 1 / -1;
-  margin: 6px 0 0;
+  margin: 6px 0 2px;
   padding-top: 6px;
   border-top: 1px dashed var(--border);
 }
 
-.section:first-of-type {
+.rows > :first-child .section {
   border-top: none;
   padding-top: 0;
   margin-top: 0;
@@ -217,35 +266,6 @@
   color: var(--fg-faint);
   font-style: italic;
   letter-spacing: 0.04em;
-}
-
-/*
- * When a row's value can be tapped to reveal more info (adjusted or
- * blocked), we wrap it in a real <button> for accessibility. Strip the
- * button chrome so it looks identical to the static span. The dotted
- * underline communicates "there's more here" without screaming.
- */
-.valueButton {
-  appearance: none;
-  background: transparent;
-  border: none;
-  padding: 0;
-  margin: 0;
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline dotted var(--fg-faint);
-  text-underline-offset: 3px;
-  text-align: right;
-}
-
-.valueButton.adjusted {
-  text-decoration-color: var(--blue);
-}
-
-.valueButton:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 
 /*

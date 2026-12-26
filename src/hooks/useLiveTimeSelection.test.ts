@@ -3,36 +3,47 @@ import { describe, expect, it } from 'vitest';
 import { useLiveTimeSelection } from './useLiveTimeSelection';
 import type { TimeOfDayReading } from './useTimeOfDay';
 
-const LIVE_TIME: TimeOfDayReading = { minutes: 600, minuteKey: 1000 };
+const LIVE_TIME: TimeOfDayReading = { minutes: 600, minuteKey: 1000, now: 1000 * 60_000 };
 
 describe('useLiveTimeSelection', () => {
-  it('starts at the live time and allows a manual selection', () => {
+  it('starts live and allows a manual selection', () => {
     const { result } = renderHook(() => useLiveTimeSelection(LIVE_TIME));
 
-    expect(result.current[0]).toBe(600);
-    act(() => result.current[1](720));
-    expect(result.current[0]).toBe(720);
+    expect(result.current.minutes).toBe(600);
+    expect(result.current.isLive).toBe(true);
+    act(() => result.current.select(720));
+    expect(result.current.minutes).toBe(720);
+    expect(result.current.isLive).toBe(false);
   });
 
-  it('snaps a manual selection to the next live minute', () => {
-    const { result, rerender } = renderHook(({ liveTime }) => useLiveTimeSelection(liveTime), {
-      initialProps: { liveTime: LIVE_TIME },
+  it('follows the clock while live', () => {
+    const { result, rerender } = renderHook(({ t }) => useLiveTimeSelection(t), {
+      initialProps: { t: LIVE_TIME },
     });
-    act(() => result.current[1](720));
-
-    rerender({ liveTime: { minutes: 601, minuteKey: 1001 } });
-
-    expect(result.current[0]).toBe(601);
+    rerender({ t: { minutes: 601, minuteKey: 1001, now: 1001 * 60_000 } });
+    expect(result.current.minutes).toBe(601);
   });
 
-  it('snaps when a zone change alters the live time within the same minute', () => {
-    const { result, rerender } = renderHook(({ liveTime }) => useLiveTimeSelection(liveTime), {
-      initialProps: { liveTime: LIVE_TIME },
+  it('holds a manual selection when the clock ticks, until goLive', () => {
+    const { result, rerender } = renderHook(({ t }) => useLiveTimeSelection(t), {
+      initialProps: { t: LIVE_TIME },
     });
-    act(() => result.current[1](720));
+    act(() => result.current.select(720));
+    rerender({ t: { minutes: 601, minuteKey: 1001, now: 1001 * 60_000 } });
+    expect(result.current.minutes).toBe(720);
+    expect(result.current.isLive).toBe(false);
 
-    rerender({ liveTime: { minutes: 300, minuteKey: 1000 } });
+    act(() => result.current.goLive());
+    expect(result.current.minutes).toBe(601);
+    expect(result.current.isLive).toBe(true);
+  });
 
-    expect(result.current[0]).toBe(300);
+  it('holds a manual selection when the zone changes', () => {
+    const { result, rerender } = renderHook(({ t }) => useLiveTimeSelection(t), {
+      initialProps: { t: LIVE_TIME },
+    });
+    act(() => result.current.select(720));
+    rerender({ t: { minutes: 300, minuteKey: 1000, now: 1000 * 60_000 } });
+    expect(result.current.minutes).toBe(720);
   });
 });

@@ -12,11 +12,16 @@ describe('usePrefs', () => {
   });
 
   it('lazily initialises from persisted preferences', () => {
-    savePrefs({ pin: { lat: 48.8566, lng: 2.3522 }, date: '2024-06-21', displayMode: 'panel' });
+    savePrefs({ pin: { lat: 48.8566, lng: 2.3522 }, date: '2099-06-21' });
     const { result } = renderHook(() => usePrefs());
     expect(result.current.prefs.pin).toEqual({ lat: 48.8566, lng: 2.3522 });
-    expect(result.current.prefs.date).toBe('2024-06-21');
-    expect(result.current.prefs.displayMode).toBe('panel');
+    expect(result.current.prefs.date).toBe('2099-06-21');
+  });
+
+  it('drops a stored date that is in the past', () => {
+    savePrefs({ ...DEFAULT_PREFS, date: '2024-06-21' });
+    const { result } = renderHook(() => usePrefs());
+    expect(result.current.prefs.date).toBe('');
   });
 
   it('setPin updates state and persists', () => {
@@ -26,15 +31,21 @@ describe('usePrefs', () => {
     expect(loadPrefs().pin).toEqual({ lat: 40.7128, lng: -74.006 });
   });
 
-  it('setDate and setDisplayMode update state and persist', () => {
+  it('setDate updates state and persists', () => {
     const { result } = renderHook(() => usePrefs());
     act(() => result.current.setDate('2025-01-02'));
-    act(() => result.current.setDisplayMode('drawer'));
     expect(result.current.prefs.date).toBe('2025-01-02');
-    expect(result.current.prefs.displayMode).toBe('drawer');
 
     const persisted = loadPrefs();
     expect(persisted.date).toBe('2025-01-02');
-    expect(persisted.displayMode).toBe('drawer');
+  });
+
+  it('ignores a date that is not in the calendar, such as a year with five digits', () => {
+    const { result } = renderHook(() => usePrefs());
+    act(() => result.current.setDate('2099-01-02'));
+    act(() => result.current.setDate('12026-01-02'));
+    expect(result.current.prefs.date).toBe('2099-01-02');
+    act(() => result.current.setDate(''));
+    expect(result.current.prefs.date).toBe('');
   });
 });

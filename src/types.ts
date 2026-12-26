@@ -1,6 +1,6 @@
 // Shared domain types for Solux.
 //
-// These are intentionally pure data shapes — no React, no Leaflet — so they
+// These are intentionally pure data shapes — no React, no map library - so they
 // can be reused across the solar calculation, timezone, storage, and UI
 // layers without dragging in unrelated dependencies.
 
@@ -9,15 +9,13 @@ export type LatLng = {
   lng: number;
 };
 
-/** Which container the SolarInfo block is rendered in. User-selectable. */
-export type DisplayMode = 'card' | 'drawer' | 'panel' | 'popup';
-
-export const DISPLAY_MODES: ReadonlyArray<{ value: DisplayMode; label: string }> = [
-  { value: 'card', label: 'Floating card' },
-  { value: 'drawer', label: 'Bottom drawer' },
-  { value: 'panel', label: 'Side panel' },
-  { value: 'popup', label: 'Pin popup' },
-];
+/** How much of the map the panels cover on each side, in CSS pixels. */
+export type MapInset = {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+};
 
 /** A start/end window expressed in absolute UTC instants. */
 export type TimeWindow = {
@@ -73,7 +71,6 @@ export type Prefs = {
   pin: LatLng | null;
   /** ISO `yyyy-mm-dd` interpreted in the pinned location's timezone. */
   date: string;
-  displayMode: DisplayMode;
 };
 
 // ==============================================================================

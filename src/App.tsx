@@ -13,21 +13,26 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Controls from './components/Controls';
 import SearchBox from './components/SearchBox';
+import Shell from './components/Shell';
 import SolarInfo from './components/SolarInfo';
-import BottomDrawer from './components/display/BottomDrawer';
-import FloatingCard from './components/display/FloatingCard';
-import MarkerPopup from './components/display/MarkerPopup';
-import SidePanel from './components/display/SidePanel';
+import TimeControl from './components/TimeControl';
 import type { HorizonUpdate } from './components/HorizonBridge';
 import type { HorizonState } from './hooks/useHorizon';
-import { useMediaQuery } from './hooks/useMediaQuery';
 import { usePrefs } from './hooks/usePrefs';
 import { useSolarData } from './hooks/useSolarData';
 import { useTimezone } from './hooks/useTimezone';
 import { useLiveTimeSelection } from './hooks/useLiveTimeSelection';
 import { useTimeOfDayReading } from './hooks/useTimeOfDay';
-import { browserZone, formatTimeInZone, isoDateInZone, zonedTimeToUtc } from './util/zoneDate';
-import type { LatLng, SolarTimes } from './types';
+import { dayBands, MINUTE_END_MS, toneAt } from './solar/dayPhases';
+import {
+  browserZone,
+  formatTimeInZone,
+  instantAtMinute,
+  isoDateInZone,
+  minutesInZone,
+  shownMinute,
+} from './util/zoneDate';
+import type { LatLng, MapInset, SolarTimes } from './types';
 import appStyles from './App.module.css';
 
 // A lazy chunk can fail on a bad network. Without a catch the whole app
@@ -66,12 +71,17 @@ const LOADING_HORIZON: HorizonState = {
   error: null,
 };
 
+/** Below this zoom the map shows a continent, and its center means nothing. */
+const NEAR_ZOOM = 6;
+
+const NO_INSET: MapInset = { top: 0, right: 0, bottom: 0, left: 0 };
+
 function pinKey(pin: LatLng | null): string | null {
   return pin ? `${pin.lat},${pin.lng}` : null;
 }
 
 export default function App() {
-  const { prefs, setPin, setDate, setDisplayMode } = usePrefs();
+  const { prefs, setPin, setDate } = usePrefs();
   const { pin, date } = prefs;
 
   // Mount the map and building-horizon pipeline immediately after the first
@@ -88,45 +98,48 @@ export default function App() {
     };
   }, []);
 
-  // Mobile detection: under 640px we force the bottom drawer (the other
-  // display modes leave too little of the screen for actually tapping the
-  // map). The user's preference is preserved in storage and re-applies on
-  // larger viewports.
-  const isMobile = useMediaQuery('(max-width: 640px)');
-  const displayMode = isMobile ? 'drawer' : prefs.displayMode;
+  const [inset, setInset] = useState(NO_INSET);
+  const handleInset = useCallback((next: MapInset) => {
+    setInset((prev) =>
+      prev.top === next.top &&
+      prev.right === next.right &&
+      prev.bottom === next.bottom &&
+      prev.left === next.left
+        ? prev
+        : next,
+    );
+  }, []);
+
+  // Search puts places near a close map view first. A ref, so that a map move
+  // renders nothing.
+  const centerRef = useRef<LatLng | null>(pin);
+  const handleCenter = useCallback((center: LatLng, zoom: number) => {
+    centerRef.current = zoom >= NEAR_ZOOM ? center : null;
+  }, []);
+  const searchNear = useCallback(() => centerRef.current, []);
 
   const zone = useTimezone(pin);
 
-  // Live minutes in the pin's timezone; used as default for timeMinutes
-  // and to show the live indicator dot on the slider.
   const liveTime = useTimeOfDayReading(pin ? zone : browserZone());
-  const liveMinutes = liveTime.minutes;
+  const { minuteKey } = liveTime;
 
-  // Slider drags override the live time temporarily; the next clock tick
-  // snaps it back to the real current time.
-  const [timeMinutes, setTimeMinutes] = useLiveTimeSelection(liveTime);
+  // Follows the clock until the user selects a time, then holds it.
+  const time = useLiveTimeSelection(liveTime);
 
   // Resolve the effective date the rest of the app uses. Persisted empty
-  // string -> "today in the zone we currently know about".
+  // string -> "today in the zone we currently know about". The minute key makes
+  // the date change at midnight while the app stays open.
   const effectiveDate = useMemo(() => {
     if (date) return date;
-    return isoDateInZone(new Date(), pin ? zone : browserZone());
-  }, [date, pin, zone]);
+    return isoDateInZone(new Date(minuteKey * 60_000), pin ? zone : browserZone());
+  }, [date, pin, zone, minuteKey]);
 
   // UTC instant of local midnight at the pin — the reference point for the arc
   // sample loop (minute 0 = local midnight).
   const dayStartUtc = useMemo<Date | null>(() => {
     if (!pin || !effectiveDate) return null;
-    return zonedTimeToUtc(effectiveDate, 0, 0, zone);
+    return instantAtMinute(effectiveDate, 0, zone);
   }, [effectiveDate, zone, pin]);
-
-  // Mirror the computed "today" into prefs once when no date was stored.
-  const initialDate = useRef({ date, effectiveDate });
-  useEffect(() => {
-    if (!initialDate.current.date && initialDate.current.effectiveDate) {
-      setDate(initialDate.current.effectiveDate);
-    }
-  }, [setDate]);
 
   const solarTimes = useSolarData(pin, effectiveDate);
 
@@ -161,7 +174,44 @@ export default function App() {
 
   const activeZone = pin ? zone : browserZone();
 
-  // The SolarInfo block is reused verbatim across all four display modes.
+  const isToday = effectiveDate === isoDateInZone(new Date(minuteKey * 60_000), activeZone);
+  const isNow = time.isLive && isToday;
+
+  // Clocks can skip the selected time on this date. Show one that they have.
+  const timeMinutes = useMemo(
+    () => shownMinute(effectiveDate, time.minutes, activeZone),
+    [effectiveDate, time.minutes, activeZone],
+  );
+  // The one instant that all views use. In live mode it is the clock, so no
+  // phase shows early. Not the clock time, which occurs two times when clocks go
+  // back. A selected minute means its last instant.
+  const now = isNow ? liveTime.now : null;
+  const at = useMemo(() => {
+    if (!pin) return null;
+    if (now !== null) return new Date(now);
+    const minuteStart = instantAtMinute(effectiveDate, timeMinutes, zone).getTime();
+    return new Date(minuteStart + MINUTE_END_MS);
+  }, [pin, now, effectiveDate, timeMinutes, zone]);
+
+  const bands = useMemo(
+    () => (pin ? dayBands(pin, effectiveDate, zone) : null),
+    [pin, effectiveDate, zone],
+  );
+
+  const { select, goLive } = time;
+  const selectMinutes = useCallback(
+    (minutes: number, step = 0) => select(shownMinute(effectiveDate, minutes, activeZone, step)),
+    [select, effectiveDate, activeZone],
+  );
+  const goNow = useCallback(() => {
+    setDate('');
+    goLive();
+  }, [setDate, goLive]);
+  const selectInstant = useCallback(
+    (when: Date) => selectMinutes(minutesInZone(when, activeZone)),
+    [selectMinutes, activeZone],
+  );
+
   const info = useMemo(
     () => (
       <SolarInfo
@@ -170,16 +220,18 @@ export default function App() {
         zone={activeZone}
         latLng={pin}
         date={effectiveDate}
+        at={at}
+        isNow={isNow}
+        onSelectInstant={selectInstant}
         horizon={horizon}
       />
     ),
-    [solarTimes, effectiveTimes, pin, activeZone, effectiveDate, horizon],
+    [solarTimes, effectiveTimes, pin, activeZone, effectiveDate, at, isNow, selectInstant, horizon],
   );
 
-  // Compact mobile peek summary so photographers see sunrise/sunset on load
-  // without even tapping the collapsed drawer.
-  const mobileSummary = useMemo(() => {
-    if (!pin || !solarTimes) return undefined;
+  // Sunrise and sunset for the closed phone sheet.
+  const summary = useMemo(() => {
+    if (!pin || !solarTimes) return 'Tap the map to pick a place';
     const rise = effectiveTimes ? effectiveTimes.sunrise : solarTimes.sunrise;
     const set = effectiveTimes ? effectiveTimes.sunset : solarTimes.sunset;
     const riseTxt = rise ? formatTimeInZone(rise, activeZone) : '—';
@@ -196,38 +248,6 @@ export default function App() {
     );
   }, [pin, solarTimes, effectiveTimes, activeZone, horizon.status]);
 
-  // Pick the wrapper for the current display mode.
-  const overlay = useMemo(() => {
-    if (!pin) {
-      return isMobile ? (
-        <BottomDrawer compact startCollapsed>
-          {info}
-        </BottomDrawer>
-      ) : (
-        <FloatingCard>{info}</FloatingCard>
-      );
-    }
-    switch (displayMode) {
-      case 'card':
-        return <FloatingCard>{info}</FloatingCard>;
-      case 'drawer':
-        return (
-          <BottomDrawer compact={isMobile} startCollapsed={isMobile} summary={mobileSummary}>
-            {info}
-          </BottomDrawer>
-        );
-      case 'panel':
-        return <SidePanel>{info}</SidePanel>;
-      case 'popup':
-        return null; // rendered inside the marker
-    }
-  }, [pin, isMobile, info, displayMode, mobileSummary]);
-
-  const popupContent = useMemo(
-    () => (pin && displayMode === 'popup' ? <MarkerPopup>{info}</MarkerPopup> : undefined),
-    [pin, displayMode, info],
-  );
-
   return (
     <>
       {deferredReady ? (
@@ -235,10 +255,11 @@ export default function App() {
           <MapLibreView
             pin={pin}
             onPin={setPin}
-            popupContent={popupContent}
+            onCenter={handleCenter}
+            inset={inset}
             solarTimes={solarTimes}
             dayStartUtc={dayStartUtc}
-            timeMinutes={timeMinutes}
+            at={at}
             horizonProfile={horizon.profile}
             buildings={horizon.obstructions}
           />
@@ -251,21 +272,30 @@ export default function App() {
           <HorizonBridge pin={pin} solarTimes={solarTimes} onUpdate={handleHorizonUpdate} />
         </Suspense>
       )}
-      <div className={appStyles.topStack}>
-        <Controls
-          date={effectiveDate}
-          onDateChange={setDate}
-          displayMode={displayMode}
-          onDisplayModeChange={setDisplayMode}
-          pinZone={activeZone}
-          hideDisplayMode={isMobile}
-          timeMinutes={timeMinutes}
-          onTimeMinutesChange={setTimeMinutes}
-          liveMinutes={liveMinutes}
-        />
-        <SearchBox onPin={setPin} />
-      </div>
-      {overlay}
+      <Shell
+        search={<SearchBox onPin={setPin} near={searchNear} />}
+        summary={summary}
+        onInsetChange={handleInset}
+        controls={(open) => (
+          <>
+            {open && <Controls date={effectiveDate} onDateChange={setDate} pinZone={activeZone} />}
+            {pin && at && bands && (
+              <TimeControl
+                minutes={timeMinutes}
+                isLive={isNow}
+                nowMinute={isToday ? liveTime.minutes : null}
+                bands={bands}
+                tone={toneAt(pin, at)}
+                showRuler={open}
+                onSelect={selectMinutes}
+                onNow={goNow}
+              />
+            )}
+          </>
+        )}
+      >
+        {info}
+      </Shell>
     </>
   );
 }

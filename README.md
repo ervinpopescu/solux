@@ -14,28 +14,30 @@ A map-driven golden hour calculator for photographers. Click anywhere on the map
   - Blue hour (PM) · Civil / nautical / astronomical dusk
 - **Obstruction-aware times** — fetches OSM building footprints (within 1 km) and tree features (within 400 m) via Overpass, constructs a 360° obstruction profile, and replaces every sun-direct phase with the moment it actually clears the surrounding skyline; adjusted values are tinted and tappable to reveal the geometric baseline
 - **Explicit timezone disclosure** — the pinned location's IANA zone and UTC offset are always shown; a secondary note appears when your browser is in a different zone
-- **Date picker + presets** — Today / Tomorrow / +7 days computed in the pin's timezone
-- **Four display modes** — floating card, bottom drawer, side panel, pin popup; user-selectable and persisted
-- **Mobile-first** — forces bottom drawer on narrow viewports, collapses it by default so the map is immediately tappable, larger touch targets throughout
+- **Place search** - suggestions while you type, pasted coordinates and map links, arrow keys and Enter, and your last places on this device
+- **Date picker + presets** - Today / Tomorrow / +7 days in the pin's timezone; a stored date that is in the past goes back to today
+- **One layout** - a panel on the left on wide screens; on phones, search at the top and a sheet at the bottom that shows sunrise, sunset and the time while it is closed. The pin stays in the middle of the visible part of the map
 - **3D buildings** — OpenFreeMap vector tiles extrude nearby buildings; tilt and rotate the map freely
 - **Sun path arc** — a coloured 3D arc floats above the pin showing the day's path; segments are tinted by phase (deep blue → blue hour → amber golden hour → white midday)
-- **Time slider** — drag to any time of day to preview the sun's position; an amber dot shows when it's tracking the real current time (updates every 60 s)
+- **Time control** - type a time, drag along a strip that shows the light of the whole day, or use the ruler for exact minutes; a tap on a phase goes to its start. The time follows the clock until you select one, and **Now** goes back to the clock
+- **Current and next phase** - the panel says which light you have now, and what comes next
 - **Offline support** — installable as a Progressive Web App (PWA); timezone lookup uses an embedded offline polygon table, and core map assets are cached
-- **Persistence** — pin, date, display mode, and building profiles survive page reload via `localStorage`
+- **Persistence** - pin, date, last places, and building profiles survive page reload via `localStorage`
 
 ## Stack
 
 | Concern | Library |
 | --- | --- |
-| Build | Vite + TypeScript + Vite PWA |
-| UI | React API on Preact (`preact/compat`) |
-| Map | MapLibre GL JS + OpenFreeMap (vector tiles, no API key) |
+| Build | Vite 8 + TypeScript 5 + Vite PWA 2 |
+| UI | React 19 API on Preact 11 (`preact/compat`) |
+| Map | MapLibre GL JS 6 + OpenFreeMap (vector tiles, no API key) |
 | 3D / sun arc | Custom WebGL layer inside MapLibre |
-| Solar math | SunCalc (NOAA algorithm) |
-| Timezone | tz-lookup (offline) |
+| Search | Photon |
+| Solar math | SunCalc 2 |
+| Timezone | Packed offline zone table from tz-lookup |
 | Date formatting | Intl.DateTimeFormat |
 | Building data | OpenStreetMap via Overpass API |
-| Tests | Vitest + React Testing Library |
+| Tests | Vitest + React Testing Library + Playwright |
 
 ## Getting started
 
