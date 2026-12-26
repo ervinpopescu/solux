@@ -126,7 +126,6 @@ export type MapLibreViewProps = {
   dayStartUtc?: Date | null;
   /** The selected instant. */
   at?: Date | null;
-  timeMinutes?: number;
   /** Building horizon profile used to compute the live sun/shadow pin badge. */
   horizonProfile?: HorizonProfile | null;
   /** Nearby obstruction footprints (Overpass), used to cast ground shadows. */
@@ -141,7 +140,6 @@ export default function MapLibreView({
   solarTimes,
   dayStartUtc,
   at,
-  timeMinutes,
   horizonProfile,
   buildings,
 }: MapLibreViewProps) {
@@ -154,6 +152,7 @@ export default function MapLibreView({
   const markerRef = useRef<Marker | null>(null);
   const onPinRef = useRef(onPin);
   const insetRef = useRef(inset);
+  const atRef = useRef(at);
   const sunPathRef = useRef<SunPathLayerHandle | null>(null);
   const shadowRef = useRef<ShadowLayerHandle | null>(null);
   // Latest sun position, so a shadow layer added asynchronously (after
@@ -213,6 +212,7 @@ export default function MapLibreView({
   useEffect(() => {
     onPinRef.current = onPin;
     insetRef.current = inset;
+    atRef.current = at;
   });
 
   // ── Map initialisation (once) ──────────────────────────────────────────
@@ -552,7 +552,7 @@ export default function MapLibreView({
       if (m.getLayer(SUN_PATH_LAYER_ID)) m.removeLayer(SUN_PATH_LAYER_ID);
       const handle = createSunPathLayer(pin!, dayStartUtc!, solarTimes!);
       m.addLayer(handle.customLayer);
-      if (timeMinutes !== undefined) handle.setTimeMinutes(timeMinutes);
+      if (atRef.current) handle.setTime(atRef.current);
       sunPathRef.current = handle;
       m.triggerRepaint();
     }
@@ -573,17 +573,15 @@ export default function MapLibreView({
       }
       sunPathRef.current = null;
     };
-    // timeMinutes is intentionally omitted — sphere position is managed by the
-    // separate effect below to avoid rebuilding the arc geometry on every tick.
+    // The selected time is not a dependency: the separate effect below moves the
+    // sphere, to avoid rebuilding the arc geometry on every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pin?.lat, pin?.lng, dayStartUtc?.getTime(), solarTimes]);
 
   // ── Sun sphere: update position on time tick / slider ─────────────────────
   useEffect(() => {
-    if (timeMinutes !== undefined) {
-      sunPathRef.current?.setTimeMinutes(timeMinutes);
-    }
-  }, [timeMinutes]);
+    if (at) sunPathRef.current?.setTime(at);
+  }, [at]);
 
   const insetVars = {
     '--inset-top': `${inset.top}px`,

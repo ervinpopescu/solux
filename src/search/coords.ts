@@ -8,8 +8,18 @@ const DECIMAL_POINT = pair(String.raw`\.`, String.raw`[,;\s]`);
 // A comma alone cannot also separate the two numbers.
 const DECIMAL_COMMA = pair(',', String.raw`(?:;|,?\s)`);
 
-const COORD_CHARS = /^[\d\s.,;°'"′″+\-NSEW]+$/i;
+/** Removes what other apps write around coordinates, such as `geo:` and `(...)`. */
+const plain = (text: string) =>
+  text
+    .replace(/º/g, '°')
+    .normalize('NFKC')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/\b(geo|lat|lng|lon)(itude|gitude)?\b|[()[\]{}:=@]/gi, ' ');
+
+const COORD_CHARS = /^[\d\s.,;°'"′″’”+\-NSEW]+$/i;
 const COORD_SHAPE = /\d[.,]\d|^\s*[-+]?\d+\s*[°,;NS]/i;
+/** Two exact numbers side by side, with any text around them. */
+const PAIR_IN_TEXT = /\d[.,]\d{3,}\D{1,5}\d{1,3}[.,]\d{3}/;
 
 function signed(value: string, side: string | undefined, negative: string): number | null {
   const n = Number(value.replace(',', '.'));
@@ -21,7 +31,8 @@ function signed(value: string, side: string | undefined, negative: string): numb
 
 /** Reads `44.4094, 26.1050`, `44,4094; 26,1050` and `44.4094° N, 26.1050° E`. */
 export function parseCoords(text: string): LatLng | null {
-  const match = DECIMAL_POINT.exec(text) ?? DECIMAL_COMMA.exec(text);
+  const clean = plain(text);
+  const match = DECIMAL_POINT.exec(clean) ?? DECIMAL_COMMA.exec(clean);
   if (!match) return null;
   const lat = signed(match[1], match[2], 'S');
   const lng = signed(match[3], match[4], 'W');
@@ -31,5 +42,6 @@ export function parseCoords(text: string): LatLng | null {
 
 /** True for text that is meant as coordinates, so it must not go to a server. */
 export function isCoordLike(text: string): boolean {
-  return COORD_CHARS.test(text) && COORD_SHAPE.test(text);
+  const clean = plain(text);
+  return PAIR_IN_TEXT.test(clean) || (COORD_CHARS.test(clean) && COORD_SHAPE.test(clean));
 }

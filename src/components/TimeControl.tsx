@@ -22,13 +22,14 @@ const TONE_LABELS: Record<Tone, string> = {
 type TimeControlProps = {
   /** Shown time in minutes since midnight at the pin. */
   minutes: number;
-  /** True while the shown time follows the clock. */
+  /** True while the shown time is the present time. */
   isLive: boolean;
   /** The present minute, or `null` when the shown date is not today. */
   nowMinute: number | null;
   bands: DayBand[];
   showRuler: boolean;
-  onSelect: (minutes: number) => void;
+  /** `step` is -1 or 1 for a move of one minute, and 0 for a selected time. */
+  onSelect: (minutes: number, step?: number) => void;
   onNow: () => void;
 };
 
@@ -60,7 +61,7 @@ export default function TimeControl({
           className={styles.step}
           aria-label="1 minute earlier"
           disabled={minutes === 0}
-          onClick={() => onSelect(minutes - 1)}
+          onClick={() => onSelect(minutes - 1, -1)}
         >
           −
         </button>
@@ -70,7 +71,7 @@ export default function TimeControl({
           className={styles.step}
           aria-label="1 minute later"
           disabled={minutes === 1439}
-          onClick={() => onSelect(minutes + 1)}
+          onClick={() => onSelect(minutes + 1, 1)}
         >
           +
         </button>
@@ -93,7 +94,10 @@ export default function TimeControl({
           max={1439}
           step={1}
           value={minutes}
-          onChange={(e) => onSelect(Number(e.target.value))}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            onSelect(next, Math.abs(next - minutes) === 1 ? next - minutes : 0);
+          }}
           aria-label="Time of day"
           aria-valuetext={tone ? `${text}, ${TONE_LABELS[tone]}` : text}
         />

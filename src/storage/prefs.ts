@@ -14,6 +14,7 @@
 // `Prefs` shape so call sites stay tidy.
 
 import type { LatLng, Prefs } from '../types';
+import { isIsoDate } from '../util/zoneDate';
 
 const STORAGE_KEY = 'solux:prefs:v1';
 
@@ -73,7 +74,7 @@ export function loadPrefs(): Prefs {
  * again. `todayAtPin` is ISO `yyyy-mm-dd`, which sorts as text.
  */
 export function dropPastDate(prefs: Prefs, todayAtPin: string): Prefs {
-  const keep = /^\d{4}-\d{2}-\d{2}$/.test(prefs.date) && prefs.date >= todayAtPin;
+  const keep = isIsoDate(prefs.date) && prefs.date >= todayAtPin;
   return keep ? prefs : { ...prefs, date: '' };
 }
 

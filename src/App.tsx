@@ -30,6 +30,7 @@ import {
   instantAtMinute,
   isoDateInZone,
   minutesInZone,
+  shownMinute,
 } from './util/zoneDate';
 import type { LatLng, MapInset, SolarTimes } from './types';
 import appStyles from './App.module.css';
@@ -124,7 +125,6 @@ export default function App() {
 
   // Follows the clock until the user selects a time, then holds it.
   const time = useLiveTimeSelection(liveTime);
-  const timeMinutes = time.minutes;
 
   // Resolve the effective date the rest of the app uses. Persisted empty
   // string -> "today in the zone we currently know about". The minute key makes
@@ -174,19 +174,37 @@ export default function App() {
 
   const activeZone = pin ? zone : browserZone();
 
-  const at = useMemo(
-    () => (pin ? instantAtMinute(effectiveDate, timeMinutes, zone) : null),
-    [pin, effectiveDate, timeMinutes, zone],
-  );
   const isToday = effectiveDate === isoDateInZone(new Date(minuteKey * 60_000), activeZone);
   const isNow = time.isLive && isToday;
+
+  // Clocks can skip the selected time on this date. Show one that they have.
+  const timeMinutes = useMemo(
+    () => shownMinute(effectiveDate, time.minutes, activeZone),
+    [effectiveDate, time.minutes, activeZone],
+  );
+  // The one instant that all views use. The present time is exact, because a
+  // clock time occurs two times on the day when clocks go back.
+  const nowKey = isNow ? minuteKey : null;
+  const at = useMemo(() => {
+    if (!pin) return null;
+    if (nowKey !== null) return new Date(nowKey * 60_000);
+    return instantAtMinute(effectiveDate, timeMinutes, zone);
+  }, [pin, nowKey, effectiveDate, timeMinutes, zone]);
 
   const bands = useMemo(
     () => (pin ? dayBands(pin, effectiveDate, zone) : null),
     [pin, effectiveDate, zone],
   );
 
-  const selectMinutes = time.select;
+  const { select, goLive } = time;
+  const selectMinutes = useCallback(
+    (minutes: number, step = 0) => select(shownMinute(effectiveDate, minutes, activeZone, step)),
+    [select, effectiveDate, activeZone],
+  );
+  const goNow = useCallback(() => {
+    setDate('');
+    goLive();
+  }, [setDate, goLive]);
   const selectInstant = useCallback(
     (when: Date) => selectMinutes(minutesInZone(when, activeZone)),
     [selectMinutes, activeZone],
@@ -240,7 +258,6 @@ export default function App() {
             solarTimes={solarTimes}
             dayStartUtc={dayStartUtc}
             at={at}
-            timeMinutes={timeMinutes}
             horizonProfile={horizon.profile}
             buildings={horizon.obstructions}
           />
@@ -263,12 +280,12 @@ export default function App() {
             {bands && (
               <TimeControl
                 minutes={timeMinutes}
-                isLive={time.isLive}
+                isLive={isNow}
                 nowMinute={isToday ? liveTime.minutes : null}
                 bands={bands}
                 showRuler={open}
-                onSelect={time.select}
-                onNow={time.goLive}
+                onSelect={selectMinutes}
+                onNow={goNow}
               />
             )}
           </>

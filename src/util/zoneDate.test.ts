@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addDays,
   browserZone,
+  isIsoDate,
+  shownMinute,
   formatOffsetInZone,
   formatTimeInZone,
   isoDateInZone,
@@ -148,4 +151,50 @@ describe('instantAtMinute', () => {
       '2026-10-24T22:00:00.000Z',
     );
   });
+});
+
+describe('shownMinute', () => {
+  const [DAY, LONDON] = ['2026-03-29', 'Europe/London']; // 01:00 goes to 02:00
+
+  it.each([
+    [59, 59],
+    [60, 59],
+    [89, 59],
+    [90, 120],
+    [119, 120],
+    [120, 120],
+  ])('moves minute %i to %i, the nearest one that the clocks show', (minute, shown) => {
+    expect(shownMinute(DAY, minute, LONDON)).toBe(shown);
+  });
+
+  it('jumps over the skipped hour in the direction of a step', () => {
+    expect(shownMinute(DAY, 119, LONDON, -1)).toBe(59);
+    expect(shownMinute(DAY, 60, LONDON, 1)).toBe(120);
+  });
+
+  it('changes nothing on other days, or when an hour occurs two times', () => {
+    expect(shownMinute('2026-03-28', 90, LONDON)).toBe(90);
+    expect(shownMinute('2026-10-25', 90, LONDON)).toBe(90);
+  });
+
+  it('works when the skipped hour starts the day', () => {
+    expect(shownMinute('2025-04-25', 10, 'Africa/Cairo')).toBe(60);
+  });
+});
+
+describe('addDays and isIsoDate', () => {
+  it('counts calendar days', () => {
+    expect(addDays('2026-03-28', 1)).toBe('2026-03-29');
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+  });
+
+  it.each([
+    ['2028-02-29', true],
+    ['2099-02-31', false],
+    ['2026-13-01', false],
+    ['2026-1-1', false],
+    ['soon', false],
+    ['', false],
+  ])('%s -> %s', (text, valid) => expect(isIsoDate(text)).toBe(valid));
 });

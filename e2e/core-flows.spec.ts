@@ -158,3 +158,63 @@ test('a tap on a phase goes to its start', async ({ page }) => {
   );
   await expect(page.getByTestId('phase-now')).toContainText('Golden hour (PM). Next: Sunset');
 });
+
+test.describe('on days when the clocks change in London', () => {
+  const startAt = async (page: Page, time: string) => {
+    await placePin(page);
+    await page.clock.install({ time: new Date(time) });
+    await page.goto('/');
+    await expect(page.getByTestId('exposure-badge')).toBeVisible();
+  };
+
+  test('a time that the clocks skip moves to one that they show', async ({ page }) => {
+    await startAt(page, '2026-03-20T12:00:00Z');
+    await page.getByLabel('Date').fill('2026-03-29');
+    const field = page.getByLabel('Time, 24-hour');
+    const says = (time: string) =>
+      expect(page.getByTestId('phase-now')).toHaveText(new RegExp(`^At ${time}:`));
+
+    await field.fill('01:30');
+    await field.press('Enter');
+    await expect(field).toHaveValue('02:00');
+    await says('02:00');
+    await page.getByRole('button', { name: '1 minute earlier' }).click();
+    await expect(field).toHaveValue('00:59');
+    await says('00:59');
+    await page.getByRole('slider').press('ArrowRight');
+    await expect(field).toHaveValue('02:00');
+    await says('02:00');
+  });
+
+  test('the live time uses the hour that is now, not the repeated one', async ({ page }) => {
+    // 01:30 occurs at 00:30 UTC and again at 01:30 UTC.
+    await startAt(page, '2026-10-25T00:30:00Z');
+    const field = page.getByLabel('Time, 24-hour');
+    const badge = page.getByTestId('exposure-badge');
+    await expect(field).toHaveValue('01:30');
+    const live = await badge.getAttribute('title');
+
+    await setRange(page.getByRole('slider'), 0);
+    await setRange(page.getByRole('slider'), 90);
+    await expect(field).toHaveValue('01:30');
+    await expect(badge).not.toHaveAttribute('title', live!);
+  });
+
+  test('Tomorrow is the next calendar day at 23:30', async ({ page }) => {
+    await startAt(page, '2026-03-28T23:30:00Z');
+    await page.getByRole('button', { name: 'Tomorrow' }).click();
+    await expect(page.getByLabel('Date')).toHaveValue('2026-03-29');
+  });
+});
+
+test('Now goes back to today from another date', async ({ page }) => {
+  await placePin(page);
+  const today = await page.getByLabel('Date').inputValue();
+  const now = page.getByRole('button', { name: 'Now', exact: true });
+  await expect(now).toHaveCount(0);
+  await page.getByRole('button', { name: '+7 days' }).click();
+  await expect(page.getByLabel('Date')).not.toHaveValue(today);
+  await now.click();
+  await expect(page.getByLabel('Date')).toHaveValue(today);
+  await expect(now).toHaveCount(0);
+});

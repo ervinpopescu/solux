@@ -78,6 +78,7 @@ describe('dropPastDate', () => {
     ['2027-01-02', '2027-01-02'], // planned
     ['', ''],
     ['soon', ''], // malformed
+    ['2099-02-31', ''], // not in the calendar
   ])('%s -> "%s"', (date, expected) => {
     const prefs: Prefs = { ...DEFAULT_PREFS, pin: { lat: 44.4, lng: 26.1 }, date };
     expect(dropPastDate(prefs, '2026-12-26')).toEqual({ ...prefs, date: expected });
