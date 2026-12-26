@@ -152,6 +152,13 @@ export default function App() {
 
   const activeZone = pin ? zone : browserZone();
 
+  const at = useMemo(
+    () => (dayStartUtc ? new Date(dayStartUtc.getTime() + timeMinutes * 60_000) : null),
+    [dayStartUtc, timeMinutes],
+  );
+  const isNow =
+    time.isLive && effectiveDate === isoDateInZone(new Date(minuteKey * 60_000), activeZone);
+
   // The SolarInfo block is reused verbatim across all four display modes.
   const info = useMemo(
     () => (
@@ -161,10 +168,12 @@ export default function App() {
         zone={activeZone}
         latLng={pin}
         date={effectiveDate}
+        at={at}
+        isNow={isNow}
         horizon={horizon}
       />
     ),
-    [solarTimes, effectiveTimes, pin, activeZone, effectiveDate, horizon],
+    [solarTimes, effectiveTimes, pin, activeZone, effectiveDate, at, isNow, horizon],
   );
 
   // Compact mobile peek summary so photographers see sunrise/sunset on load

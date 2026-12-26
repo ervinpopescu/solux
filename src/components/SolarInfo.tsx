@@ -23,6 +23,7 @@ import { useMemo, useState } from 'react';
 import type { LatLng, SolarTimes, TimeWindow } from '../types';
 import { browserZone, formatOffsetInZone, formatTimeInZone } from '../util/zoneDate';
 import { isoDateToNoonUtc } from '../solar/calc';
+import { PHASE_LABELS, phaseSentence, phaseStatus } from '../solar/phases';
 import { UTC_FALLBACK } from '../timezone/lookup';
 import { tallestObstruction } from '../buildings/tallest';
 import type { HorizonState } from '../hooks/useHorizon';
@@ -41,6 +42,10 @@ type SolarInfoProps = {
   latLng: LatLng | null;
   /** ISO `yyyy-mm-dd`. */
   date: string;
+  /** The selected instant. */
+  at: Date | null;
+  /** True when `at` is the present time, so the panel can say "Now". */
+  isNow: boolean;
   /** Building-aware horizon state from `useHorizon`. */
   horizon?: HorizonState;
 };
@@ -102,8 +107,15 @@ function pickWindow(
   return { value: eff, adjusted: differs, blocked: false };
 }
 
+type WindowKey = {
+  [K in keyof SolarTimes]: SolarTimes[K] extends TimeWindow | null ? K : never;
+}[keyof SolarTimes];
+type InstantKey = Exclude<keyof SolarTimes, WindowKey>;
+
 type RowMeta = {
+  key: keyof SolarTimes;
   label: string;
+  state?: 'current' | 'next';
   value: string;
   dot?: 'gold' | 'blue' | 'dark' | 'bright';
   missing?: boolean;
@@ -119,6 +131,8 @@ export default function SolarInfo({
   zone,
   latLng,
   date,
+  at,
+  isNow,
   horizon,
 }: SolarInfoProps) {
   // The reference instant we use for "what is the UTC offset for this zone
@@ -148,22 +162,31 @@ export default function SolarInfo({
   const fallback = zone === UTC_FALLBACK;
   const labelMissing = (v: string) => v === '—';
 
+  const shown = effective ?? times;
+  const status = at ? phaseStatus(shown, at) : null;
+  const sentence = at
+    ? phaseSentence(shown, times, at, isNow ? 'Now' : `At ${formatTimeInZone(at, zone)}`)
+    : '';
+
+  function rowState(key: keyof SolarTimes): RowMeta['state'] {
+    if (status?.current === key) return 'current';
+    return status?.next?.key === key ? 'next' : undefined;
+  }
+
   // Build a row for a single-instant phase, picking the effective value when
   // present and remembering whether it differs from geometric (for tooltip).
-  function instantRow(
-    label: string,
-    geom: Date | null,
-    eff: Date | null | undefined,
-    dot: RowMeta['dot'],
-  ): RowMeta {
-    const picked = pickInstant(geom, eff);
+  function instantRow(key: InstantKey, dot: RowMeta['dot']): RowMeta {
+    const geom = times![key];
+    const picked = pickInstant(geom, effective?.[key]);
     let deltaLabel: string | undefined;
     if (picked.adjusted && !picked.blocked && geom && picked.value) {
       const diffMin = Math.round((picked.value.getTime() - geom.getTime()) / 60_000);
       if (diffMin !== 0) deltaLabel = `${diffMin > 0 ? '+' : ''}${diffMin}m`;
     }
     return {
-      label,
+      key,
+      label: PHASE_LABELS[key],
+      state: rowState(key),
       value: picked.blocked ? 'blocked' : fmtTime(picked.value, zone),
       dot,
       adjusted: picked.adjusted,
@@ -173,15 +196,13 @@ export default function SolarInfo({
     };
   }
 
-  function windowRow(
-    label: string,
-    geom: TimeWindow | null,
-    eff: TimeWindow | null | undefined,
-    dot: RowMeta['dot'],
-  ): RowMeta {
-    const picked = pickWindow(geom, eff);
+  function windowRow(key: WindowKey, dot: RowMeta['dot']): RowMeta {
+    const geom = times![key];
+    const picked = pickWindow(geom, effective?.[key]);
     return {
-      label,
+      key,
+      label: PHASE_LABELS[key],
+      state: rowState(key),
       value: picked.blocked ? 'blocked' : fmtWindow(picked.value, zone),
       dot,
       adjusted: picked.adjusted,
@@ -192,57 +213,42 @@ export default function SolarInfo({
 
   // Order rows chronologically through a day so the eye can sweep
   // pre-dawn → morning golden hour → noon → evening golden hour → night.
-  // Twilight rows (civil/nautical/astronomical + blue hour) pass through
-  // `times` directly because `effective` always mirrors them unchanged.
   const rows: Array<{ section: string; items: RowMeta[] }> = [
     {
       section: 'Pre-dawn',
       items: [
-        instantRow('Astronomical dawn', times.astroDawn, effective?.astroDawn, 'dark'),
-        instantRow('Nautical dawn', times.nauticalDawn, effective?.nauticalDawn, 'dark'),
-        instantRow('Civil dawn', times.civilDawn, effective?.civilDawn, 'blue'),
-        windowRow('Blue hour (AM)', times.blueHourMorning, effective?.blueHourMorning, 'blue'),
+        instantRow('astroDawn', 'dark'),
+        instantRow('nauticalDawn', 'dark'),
+        instantRow('civilDawn', 'blue'),
+        windowRow('blueHourMorning', 'blue'),
       ],
     },
     {
       section: 'Morning',
       items: [
-        instantRow('Sunrise', times.sunrise, effective?.sunrise, 'gold'),
-        windowRow(
-          'Golden hour (AM)',
-          times.goldenHourMorning,
-          effective?.goldenHourMorning,
-          'gold',
-        ),
-        windowRow('Soft light (AM)', times.softLightMorning, effective?.softLightMorning, 'bright'),
-        windowRow('Late morning', times.lateMorning, effective?.lateMorning, 'bright'),
+        instantRow('sunrise', 'gold'),
+        windowRow('goldenHourMorning', 'gold'),
+        windowRow('softLightMorning', 'bright'),
+        windowRow('lateMorning', 'bright'),
       ],
     },
-    {
-      section: 'Midday',
-      items: [instantRow('Solar noon', times.solarNoon, effective?.solarNoon, 'bright')],
-    },
+    { section: 'Midday', items: [instantRow('solarNoon', 'bright')] },
     {
       section: 'Evening',
       items: [
-        windowRow('Late afternoon', times.lateAfternoon, effective?.lateAfternoon, 'bright'),
-        windowRow('Soft light (PM)', times.softLightEvening, effective?.softLightEvening, 'bright'),
-        windowRow(
-          'Golden hour (PM)',
-          times.goldenHourEvening,
-          effective?.goldenHourEvening,
-          'gold',
-        ),
-        instantRow('Sunset', times.sunset, effective?.sunset, 'gold'),
+        windowRow('lateAfternoon', 'bright'),
+        windowRow('softLightEvening', 'bright'),
+        windowRow('goldenHourEvening', 'gold'),
+        instantRow('sunset', 'gold'),
       ],
     },
     {
       section: 'Post-sunset',
       items: [
-        windowRow('Blue hour (PM)', times.blueHourEvening, effective?.blueHourEvening, 'blue'),
-        instantRow('Civil dusk', times.civilDusk, effective?.civilDusk, 'blue'),
-        instantRow('Nautical dusk', times.nauticalDusk, effective?.nauticalDusk, 'dark'),
-        instantRow('Astronomical dusk', times.astroDusk, effective?.astroDusk, 'dark'),
+        windowRow('blueHourEvening', 'blue'),
+        instantRow('civilDusk', 'blue'),
+        instantRow('nauticalDusk', 'dark'),
+        instantRow('astroDusk', 'dark'),
       ],
     },
   ];
@@ -293,12 +299,18 @@ export default function SolarInfo({
         {horizon && <BuildingsStatus horizon={horizon} />}
       </header>
 
+      {sentence && (
+        <p className={styles.now} data-testid="phase-now">
+          {sentence}
+        </p>
+      )}
+
       <div className={styles.rows}>
         {rows.map((section) => (
-          <div className={styles.row} key={section.section}>
+          <div key={section.section}>
             <div className={styles.section}>{section.section}</div>
             {section.items.map((item) => (
-              <PhaseRow key={item.label} item={item} hoverTitle={hoverTitle} />
+              <PhaseRow key={item.key} item={item} hoverTitle={hoverTitle} />
             ))}
           </div>
         ))}
@@ -367,7 +379,11 @@ function PhaseRow({ item, hoverTitle }: PhaseRowProps) {
   );
 
   return (
-    <div className={styles.row}>
+    <div
+      className={styles.row}
+      data-state={item.state}
+      aria-current={item.state === 'current' ? 'time' : undefined}
+    >
       <span className={styles.label} title={hoverTitle}>
         {item.dot && <span className={`${styles.dot} ${styles[item.dot]}`} />}
         {item.label}
