@@ -22,12 +22,12 @@ const GEO_QUERY = /geo:0,0\?q=/i;
 
 /** Removes what other apps write around coordinates, such as `lat:` and `(...)`. */
 const plain = (text: string) =>
-  text.replace(/\b(geo|lat|lng|lon)(itude|gitude)?\b|[()[\]{}:=@]/gi, ' ');
+  text.replace(/\b(geo|lat|lng|long?)(itude|gitude)?\b|[()[\]{}:=@]/gi, ' ');
 
 const COORD_CHARS = /^[\d\s.,;°'"′″’”+\-NSEW]+$/i;
 const COORD_SHAPE = /\d[.,]\d|^\s*[-+]?\d+\s*[°,;NS]/i;
-/** Two exact numbers side by side, with any text around them. */
-const PAIR_IN_TEXT = /\d[.,]\d{3,}\D{1,5}\d{1,3}[.,]\d{3}/;
+/** Two decimal numbers in any text, such as a map link. Rather refuse too much. */
+const PAIR_IN_TEXT = /\d(?:\.\d|,\d\d)[^]*\d(?:\.\d|,\d\d)/;
 
 function signed(value: string, side: string | undefined, negative: string): number | null {
   const n = Number(value.replace(',', '.'));

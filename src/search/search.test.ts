@@ -160,6 +160,12 @@ describe('isCoordLike', () => {
     '\u221295.5, 10.2',
     'near 44.4094, 26.1050',
     '@44.4094,26.1050,15z',
+    'latitude 44.4094 and longitude 26.1050',
+    '44.4 north, 26.1 east',
+    '44.4094%2C26.1050',
+    'https://www.openstreetmap.org/#map=12/44.4094/26.1050',
+    'https://maps.example/place/Park/data=!3d44.4094!4d26.1050',
+    '44,4094 si 26,1050',
     'geo:95,10?z=12',
     'geo:44.4',
     'geo:Bucharest',
@@ -169,10 +175,18 @@ describe('isCoordLike', () => {
     '44\u00b024\'33"N 26\u00b006\'18"E',
   ])('keeps "%s" on the device', (text) => expect(isCoordLike(text)).toBe(true));
 
-  it.each(['London', 'SE1 9SE', 'N1 9', '110 00', '90210', '10 Main Street, 5', 'Route 66', '1st'])(
-    'lets "%s" go to the place search',
-    (text) => expect(isCoordLike(text)).toBe(false),
-  );
+  it.each([
+    'London',
+    'SE1 9SE',
+    'N1 9',
+    '110 00',
+    '90210',
+    '10 Main Street, 5',
+    'Route 66',
+    '1st',
+    'Strada Lunga 10,12,14',
+    'Studio 5.1',
+  ])('lets "%s" go to the place search', (text) => expect(isCoordLike(text)).toBe(false));
 });
 
 describe('parseCoords', () => {
@@ -196,6 +210,7 @@ describe('parseCoords', () => {
     ['GEO:-33.9,18.4,120;crs=wgs84', -33.9, 18.4],
     ['geo:44,4;26,1', 44.4, 26.1],
     ['Lat: 44.4094, Lng: 26.1050', 44.4094, 26.105],
+    ['lat 44.4094 long 26.1050', 44.4094, 26.105],
     ['\u221233.9, 18.4', -33.9, 18.4],
     ['44.4094\u00ba N, 26.1050\u00ba E', 44.4094, 26.105],
   ])('%s', (text, lat, lng) => expect(parseCoords(text)).toEqual({ lat, lng }));
