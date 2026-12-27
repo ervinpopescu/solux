@@ -11,21 +11,24 @@
 // silent-failure rationale.
 
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../storage/prefs';
-import type { DisplayMode, LatLng, Prefs } from '../types';
+import { DEFAULT_PREFS, dropPastDate, loadPrefs, savePrefs } from '../storage/prefs';
+import { ianaZoneFor } from '../timezone/lookup';
+import type { LatLng, Prefs } from '../types';
+import { browserZone, isIsoDate, isoDateInZone } from '../util/zoneDate';
 
 export type PrefsApi = {
   prefs: Prefs;
   setPin: (pin: LatLng | null) => void;
   setDate: (iso: string) => void;
-  setDisplayMode: (m: DisplayMode) => void;
 };
 
 export function usePrefs(): PrefsApi {
   // Lazy initializer: read localStorage exactly once, on mount.
   const [prefs, setPrefs] = useState<Prefs>(() => {
     if (typeof window === 'undefined') return DEFAULT_PREFS;
-    return loadPrefs();
+    const stored = loadPrefs();
+    const zone = stored.pin ? ianaZoneFor(stored.pin) : browserZone();
+    return dropPastDate(stored, isoDateInZone(new Date(), zone));
   });
 
   // Persist on every change. Cheap; the blob is small.
@@ -38,12 +41,9 @@ export function usePrefs(): PrefsApi {
   }, []);
 
   const setDate = useCallback((iso: string) => {
-    setPrefs((p) => ({ ...p, date: iso }));
+    // A date field accepts a year with more than four digits. We do not.
+    if (iso === '' || isIsoDate(iso)) setPrefs((p) => ({ ...p, date: iso }));
   }, []);
 
-  const setDisplayMode = useCallback((displayMode: DisplayMode) => {
-    setPrefs((p) => ({ ...p, displayMode }));
-  }, []);
-
-  return { prefs, setPin, setDate, setDisplayMode };
+  return { prefs, setPin, setDate };
 }

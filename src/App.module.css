@@ -1,19 +1,8 @@
-/* Top overlay stack (Controls + SearchBox).
- *
- * On desktop each child keeps its own independent fixed position (Controls
- * centred at top, SearchBox top-left), so the wrapper must be transparent to
- * layout — `display: contents` makes it generate no box at all.
- *
- * On mobile those two would collide (the Controls bar wraps to two rows, so a
- * fixed-offset SearchBox overlapped it). Instead we turn the wrapper into a
- * fixed flex column: the children stack top-to-bottom with a gap and can never
- * overlap, no matter how many rows the bar wraps into. `pointer-events` is off
- * on the wrapper so the gaps between children stay tappable on the map, and
- * back on for the children themselves. */
+/* Shown until the map chunk loads. The same sky as the map container. */
 .mapPlaceholder {
   position: fixed;
   inset: 0;
-  background: var(--bg);
+  background: linear-gradient(to bottom, #0a1520 0%, #1a3a6e 100%);
 }
 
 .adjustedDot {
@@ -21,28 +10,4 @@
   height: 6px;
   border-radius: 50%;
   background: var(--blue);
-  display: inline-block;
-}
-
-.topStack {
-  display: contents;
-}
-
-@media (max-width: 640px) {
-  .topStack {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 8px
-      calc(8px + env(safe-area-inset-left));
-    z-index: 1000;
-    pointer-events: none;
-  }
-  .topStack > * {
-    pointer-events: auto;
-  }
 }
