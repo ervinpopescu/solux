@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from 'vitest';
 import * as SunCalc from 'suncalc';
-import { apparentToGeometricAltitude, sunExposureAt } from './exposure';
+import { apparentToGeometricAltitude } from './altitude';
+import { sunExposureAt } from './exposure';
 import type { HorizonProfile, LatLng } from '../types';
 
 const LONDON: LatLng = { lat: 51.5074, lng: -0.1278 };

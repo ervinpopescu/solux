@@ -1,0 +1,147 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step,
+.now {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+}
+
+.step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.now {
+  margin-left: auto;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.field {
+  width: 84px;
+  height: 40px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--fg);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Day strip ───────────────────────────────────────────────── */
+.strip {
+  position: relative;
+  height: 36px;
+}
+
+.track {
+  position: absolute;
+  inset: 12px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.nowMark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--fg);
+}
+
+.strip input {
+  appearance: none;
+  position: absolute;
+  /* The thumb center stops half a thumb before the ends. Widen the input by
+   * that amount so the thumb is exactly over its minute on the track. */
+  inset: 0 -3px;
+  width: calc(100% + 6px);
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.strip input:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: 6px;
+}
+
+.strip input::-webkit-slider-thumb {
+  appearance: none;
+  width: 6px;
+  height: 26px;
+  border-radius: 3px;
+  background: var(--fg);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.strip input::-moz-range-thumb {
+  width: 6px;
+  height: 26px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--fg);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* ── Ruler ───────────────────────────────────────────────────── */
+.ruler {
+  position: relative;
+  height: 64px;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ruler:active {
+  cursor: grabbing;
+}
+
+.ruler canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ruler::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fg);
+  box-shadow: 0 0 0 1px var(--bg);
+}

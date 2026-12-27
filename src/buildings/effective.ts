@@ -20,7 +20,7 @@
 import * as SunCalc from 'suncalc';
 import type { HorizonProfile, LatLng, SolarTimes, TimeWindow } from '../types';
 import { obstructionAtSunAzimuth } from './horizon';
-import { apparentToGeometricAltitude } from '../solar/exposure';
+import { apparentToGeometricAltitude } from '../solar/altitude';
 
 /** Radius of the sun's disk, degrees. */
 const SUN_RADIUS_DEG = 0.267;

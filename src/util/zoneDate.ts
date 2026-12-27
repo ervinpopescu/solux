@@ -115,6 +115,44 @@ export function zonedTimeToUtc(isoDate: string, hour: number, minute: number, zo
 }
 
 /**
+ * The instant at which clocks in `zone` show `minute` (0-1439) on `isoDate`.
+ * Midnight plus N minutes is one hour wrong after a clock change on that day.
+ */
+export function instantAtMinute(isoDate: string, minute: number, zone: string): Date {
+  return zonedTimeToUtc(isoDate, Math.floor(minute / 60), minute % 60, zone);
+}
+
+/**
+ * `minute`, or the nearest minute that clocks in `zone` show on that day. They
+ * skip an hour in spring. With `step`, looks only in that direction, so a step
+ * back from the end of the gap goes to its start.
+ */
+export function shownMinute(isoDate: string, minute: number, zone: string, step = 0): number {
+  const isShown = (m: number) => minutesInZone(instantAtMinute(isoDate, m, zone), zone) === m;
+  for (let d = 0; d < 1440; d++) {
+    if (step <= 0 && isShown(minute - d)) return minute - d;
+    if (step >= 0 && isShown(minute + d)) return minute + d;
+  }
+  return minute;
+}
+
+/** Counts calendar days, which are not always 24 hours. */
+export function addDays(isoDate: string, days: number): string {
+  const when = new Date(`${isoDate}T12:00:00Z`);
+  when.setUTCDate(when.getUTCDate() + days);
+  return when.toISOString().slice(0, 10);
+}
+
+/** True for `yyyy-mm-dd` that is in the calendar, so not for `2026-02-31`. */
+export function isIsoDate(text: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(text) &&
+    !Number.isNaN(Date.parse(`${text}T12:00:00Z`)) &&
+    addDays(text, 0) === text
+  );
+}
+
+/**
  * The IANA zone the viewer's *browser* believes it is in. Used to decide
  * whether to show the "your browser is in X" reassurance note in SolarInfo.
  */
