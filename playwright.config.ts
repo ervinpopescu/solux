@@ -5,7 +5,9 @@ import { defineConfig, devices } from '@playwright/test';
 // external network (Nominatim, Overpass, map tiles) is mocked per-test in
 // e2e/helpers.ts, so these tests are hermetic and need no API access.
 
-const PORT = 4173;
+// Set E2E_PORT when another local server holds the default port: the config
+// reuses any server it finds there, so tests could run against another app.
+const PORT = Number(process.env.E2E_PORT ?? 4173);
 
 export default defineConfig({
   testDir: './e2e',
