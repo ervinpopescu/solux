@@ -36,7 +36,7 @@ if (BUILDS.length === 0) throw new Error('Give one or more builds as name=path')
 
 const PIN = { lat: 44.4064076, lng: 26.1096245 };
 const DATE = '2026-06-20';
-const PREFS = { pin: PIN, date: DATE, displayMode: 'card' };
+const PREFS = { pin: PIN, date: DATE };
 const URL_ = 'https://solux.test/solux/';
 const TMP = path.resolve('tmp/bench');
 fs.mkdirSync(TMP, { recursive: true });

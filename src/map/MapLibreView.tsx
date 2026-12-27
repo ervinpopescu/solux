@@ -2,7 +2,6 @@ import {
   MapLibreMap,
   Marker,
   NavigationControl,
-  Popup,
   setWorkerUrl,
   type MapMouseEvent,
   type MapSourceDataEvent,
@@ -12,9 +11,8 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 
 setWorkerUrl(maplibreWorkerUrl);
 import * as SunCalc from 'suncalc';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import type { HorizonProfile, Obstruction, LatLng, SolarTimes } from '../types';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef } from 'react';
+import type { HorizonProfile, LatLng, MapInset, Obstruction, SolarTimes } from '../types';
 import { sunExposureAt, type SunExposure } from '../solar/exposure';
 import styles from './MapLibreView.module.css';
 import {
@@ -23,6 +21,7 @@ import {
   SUN_PATH_LAYER_ID,
 } from './layers/sunPathLayer';
 import { createShadowLayer, type ShadowLayerHandle, SHADOW_LAYER_ID } from './layers/shadowLayer';
+import { startPinFraming, type PinFraming } from './pinFraming';
 import type { ShadowBuilding } from './shadowGeometry';
 import { prepareRemoteShadowCasters } from './remoteShadowObstructions';
 import { selectShadowCasters, type ShadowCaster } from './shadowRenderBudget';
@@ -42,6 +41,7 @@ const OPENMAPTILES_SOURCE_ID = 'openmaptiles';
 const BUILDING_LAYER_ID = 'solux-buildings-3d';
 const TILE_SHADOW_REFRESH_DEBOUNCE_MS = 150;
 const RAD = Math.PI / 180;
+const NO_INSET: MapInset = { top: 0, right: 0, bottom: 0, left: 0 };
 
 function pinKey(pin: LatLng): string {
   return `${pin.lat},${pin.lng}`;
@@ -118,12 +118,15 @@ function round6(n: number): number {
 export type MapLibreViewProps = {
   pin: LatLng | null;
   onPin: (latLng: LatLng) => void;
-  /** ReactNode rendered inside a MapLibre Popup when display mode is 'popup'. */
-  popupContent?: ReactNode;
+  /** Called after each camera move. Must be stable. */
+  onCenter?: (center: LatLng, zoom: number) => void;
+  /** The part of the map that panels cover. The pin is centered in the rest. */
+  inset?: MapInset;
   // 3D arc props — optional so the component degrades gracefully
   solarTimes?: SolarTimes | null;
   dayStartUtc?: Date | null;
-  timeMinutes?: number;
+  /** The selected instant. */
+  at?: Date | null;
   /** Building horizon profile used to compute the live sun/shadow pin badge. */
   horizonProfile?: HorizonProfile | null;
   /** Nearby obstruction footprints (Overpass), used to cast ground shadows. */
@@ -133,27 +136,26 @@ export type MapLibreViewProps = {
 export default function MapLibreView({
   pin,
   onPin,
-  popupContent,
+  onCenter,
+  inset = NO_INSET,
   solarTimes,
   dayStartUtc,
-  timeMinutes,
+  at,
   horizonProfile,
   buildings,
 }: MapLibreViewProps) {
   const exposure = useMemo<SunExposure | null>(() => {
-    if (!pin || !dayStartUtc || timeMinutes === undefined) return null;
-    const instant = new Date(dayStartUtc.getTime() + timeMinutes * 60_000);
-    return sunExposureAt(pin, instant, horizonProfile ?? null);
-  }, [pin, dayStartUtc, timeMinutes, horizonProfile]);
+    if (!pin || !at) return null;
+    return sunExposureAt(pin, at, horizonProfile ?? null);
+  }, [pin, at, horizonProfile]);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
-  const popupRef = useRef<Popup | null>(null);
-  const popupRootRef = useRef<Root | null>(null);
-  const popupClosedByUserRef = useRef(false);
-  const popupPinKeyRef = useRef<string | null>(null);
-  const programmaticCloseRef = useRef(false);
   const onPinRef = useRef(onPin);
+  const pinRef = useRef(pin);
+  const insetRef = useRef(inset);
+  const framingRef = useRef<PinFraming | null>(null);
+  const atRef = useRef(at);
   const sunPathRef = useRef<SunPathLayerHandle | null>(null);
   const shadowRef = useRef<ShadowLayerHandle | null>(null);
   // Latest sun position, so a shadow layer added asynchronously (after
@@ -212,6 +214,9 @@ export default function MapLibreView({
   // latest prop without being in the init useEffect's dependency array.
   useEffect(() => {
     onPinRef.current = onPin;
+    pinRef.current = pin;
+    insetRef.current = inset;
+    atRef.current = at;
   });
 
   // ── Map initialisation (once) ──────────────────────────────────────────
@@ -227,6 +232,11 @@ export default function MapLibreView({
       attributionControl: { compact: false },
     });
     mapRef.current = map;
+    const framing = startPinFraming(map, () => ({
+      pin: pinRef.current,
+      inset: insetRef.current,
+    }));
+    framingRef.current = framing;
 
     // Zoom +/- buttons (no compass — compass is a separate control below).
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
@@ -267,7 +277,7 @@ export default function MapLibreView({
     });
 
     return () => {
-      popupRootRef.current?.unmount();
+      framing.stop();
       if (sunPathRef.current && mapRef.current?.getLayer(SUN_PATH_LAYER_ID)) {
         mapRef.current?.removeLayer(SUN_PATH_LAYER_ID);
       }
@@ -290,6 +300,19 @@ export default function MapLibreView({
     shadowRef.current?.setBuildings([]);
     if (nextPinKey) publishShadowData(nextPinKey);
   }, [pin, publishShadowData]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !onCenter) return;
+    const report = () => {
+      const { lat, lng } = map.getCenter();
+      onCenter({ lat, lng }, map.getZoom());
+    };
+    map.on('moveend', report);
+    return () => {
+      map.off('moveend', report);
+    };
+  }, [onCenter]);
 
   // ── Marker: update when pin changes ───────────────────────────────────
   useEffect(() => {
@@ -326,7 +349,13 @@ export default function MapLibreView({
     // taps feel instantaneous even on slow mobile CPUs.
     return afterNextPaint(() => {
       if (mapRef.current === map) {
-        map.flyTo({ center: [pin.lng, pin.lat], zoom: 15, pitch: 60, duration: 1000 });
+        map.flyTo({
+          center: [pin.lng, pin.lat],
+          zoom: 15,
+          pitch: 60,
+          duration: 1000,
+          padding: insetRef.current,
+        });
       }
     });
   }, [pin]);
@@ -350,72 +379,8 @@ export default function MapLibreView({
     badge.className = `${styles.exposureBadge} ${styles[variant]}`;
   }, [exposure]);
 
-  // ── Popup: update when content or pin changes ──────────────────────────
-  useEffect(() => {
-    const map = mapRef.current;
-    const currentPinKey = pin ? pinKey(pin) : null;
-    const pinChanged = currentPinKey !== popupPinKeyRef.current;
-
-    const removePopup = () => {
-      programmaticCloseRef.current = true;
-      try {
-        popupRef.current?.remove();
-        popupRootRef.current?.unmount();
-        popupRef.current = null;
-        popupRootRef.current = null;
-      } finally {
-        programmaticCloseRef.current = false;
-      }
-    };
-
-    if (pinChanged) {
-      popupPinKeyRef.current = currentPinKey;
-      popupClosedByUserRef.current = false;
-      removePopup();
-    }
-
-    if (!map || !pin || !popupContent) {
-      removePopup();
-      popupClosedByUserRef.current = false;
-      return;
-    }
-
-    // If popup is already mounted, re-render into existing root without recreating MapLibre Popup
-    if (popupRootRef.current && popupRef.current) {
-      popupRootRef.current.render(popupContent);
-      return;
-    }
-
-    // If user closed the popup for this pin, do not reopen on content updates
-    if (popupClosedByUserRef.current) {
-      return;
-    }
-
-    const el = document.createElement('div');
-    const root = createRoot(el);
-    root.render(popupContent);
-    popupRootRef.current = root;
-
-    const popup = new Popup({
-      closeOnClick: false,
-      maxWidth: '320px',
-      offset: [0, -44], // clear the marker tip
-    })
-      .setDOMContent(el)
-      .setLngLat([pin.lng, pin.lat])
-      .addTo(map);
-
-    popup.on('close', () => {
-      if (!programmaticCloseRef.current) {
-        popupClosedByUserRef.current = true;
-      }
-      popupRootRef.current?.unmount();
-      popupRootRef.current = null;
-      popupRef.current = null;
-    });
-
-    popupRef.current = popup;
-  }, [popupContent, pin]);
+  // ── Keep the pin in the part that the panels do not cover ───────────────
+  useEffect(() => framingRef.current?.update(), [inset]);
 
   // ── Building shadows: add/remove the layer when the pin changes ───────────
   //
@@ -552,16 +517,15 @@ export default function MapLibreView({
   // clock updates only change shader uniforms, so they remain immediate.
   // The position is stored in `sunRef` so an async-added layer can adopt it.
   useEffect(() => {
-    if (!pin || !dayStartUtc || timeMinutes === undefined) return;
-    const instant = new Date(dayStartUtc.getTime() + timeMinutes * 60_000);
-    const pos = SunCalc.getPosition(instant, pin.lat, pin.lng);
+    if (!pin || !at) return;
+    const pos = SunCalc.getPosition(at, pin.lat, pin.lng);
     // SunCalc 2 reports degrees and compass bearings; shadow geometry keeps
     // its internal radians/south-based convention for compatibility.
     const azimuthRad = pos.azimuth * RAD - Math.PI;
     const altitudeRad = pos.altitude * RAD;
     sunRef.current = { azimuth: azimuthRad, altitude: altitudeRad };
     shadowRef.current?.setSun(azimuthRad, altitudeRad);
-  }, [pin, dayStartUtc, timeMinutes]);
+  }, [pin, at]);
 
   // ── Sun path arc: rebuild when pin, date, or solar times change ───────────
   //
@@ -585,7 +549,7 @@ export default function MapLibreView({
       if (m.getLayer(SUN_PATH_LAYER_ID)) m.removeLayer(SUN_PATH_LAYER_ID);
       const handle = createSunPathLayer(pin!, dayStartUtc!, solarTimes!);
       m.addLayer(handle.customLayer);
-      if (timeMinutes !== undefined) handle.setTimeMinutes(timeMinutes);
+      if (atRef.current) handle.setTime(atRef.current);
       sunPathRef.current = handle;
       m.triggerRepaint();
     }
@@ -606,17 +570,23 @@ export default function MapLibreView({
       }
       sunPathRef.current = null;
     };
-    // timeMinutes is intentionally omitted — sphere position is managed by the
-    // separate effect below to avoid rebuilding the arc geometry on every tick.
+    // The selected time is not a dependency: the separate effect below moves the
+    // sphere, to avoid rebuilding the arc geometry on every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pin?.lat, pin?.lng, dayStartUtc?.getTime(), solarTimes]);
 
   // ── Sun sphere: update position on time tick / slider ─────────────────────
   useEffect(() => {
-    if (timeMinutes !== undefined) {
-      sunPathRef.current?.setTimeMinutes(timeMinutes);
-    }
-  }, [timeMinutes]);
+    if (at) sunPathRef.current?.setTime(at);
+  }, [at]);
 
-  return <div ref={containerRef} className={styles.map} data-testid="shadow-map" />;
+  const insetVars = {
+    '--inset-top': `${inset.top}px`,
+    '--inset-bottom': `${inset.bottom}px`,
+    '--inset-left': `${inset.left}px`,
+  } as CSSProperties;
+
+  return (
+    <div ref={containerRef} className={styles.map} style={insetVars} data-testid="shadow-map" />
+  );
 }

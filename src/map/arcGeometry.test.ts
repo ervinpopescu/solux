@@ -4,8 +4,8 @@ import {
   classifyPhase,
   buildArcSamples,
   buildArcMarkers,
-  sunPositionAtMinute,
-  dateForMinuteOfDay,
+  sunPositionAt,
+  createMinuteToUtcResolver,
 } from './arcGeometry';
 import type { SolarTimes } from '../types';
 
@@ -172,7 +172,7 @@ describe('buildArcMarkers', () => {
 
 // ── DST transitions & wall-clock minute mapping ──────────────────────────────
 
-describe('dateForMinuteOfDay and DST transitions', () => {
+describe('createMinuteToUtcResolver and DST transitions', () => {
   const LONDON = { lat: 51.5074, lng: -0.1278 };
   const ZONE = 'Europe/London';
 
@@ -181,19 +181,19 @@ describe('dateForMinuteOfDay and DST transitions', () => {
     // Local midnight is 00:00 GMT = 00:00 UTC.
     const dayStartUtc = new Date('2024-03-31T00:00:00.000Z');
 
-    const m0 = dateForMinuteOfDay(dayStartUtc, 0, ZONE);
+    const m0 = createMinuteToUtcResolver(dayStartUtc, ZONE)(0);
     expect(m0.toISOString()).toBe('2024-03-31T00:00:00.000Z');
 
     // Local 03:00 (m=180): BST is UTC+1, so 03:00 BST = 02:00 UTC (not 03:00 UTC)
-    const m180 = dateForMinuteOfDay(dayStartUtc, 180, ZONE);
+    const m180 = createMinuteToUtcResolver(dayStartUtc, ZONE)(180);
     expect(m180.toISOString()).toBe('2024-03-31T02:00:00.000Z');
 
     // Local 12:00 (m=720): 12:00 BST = 11:00 UTC
-    const m720 = dateForMinuteOfDay(dayStartUtc, 720, ZONE);
+    const m720 = createMinuteToUtcResolver(dayStartUtc, ZONE)(720);
     expect(m720.toISOString()).toBe('2024-03-31T11:00:00.000Z');
 
     // Local 23:55 (m=1435): 23:55 BST = 22:55 UTC
-    const m1435 = dateForMinuteOfDay(dayStartUtc, 1435, ZONE);
+    const m1435 = createMinuteToUtcResolver(dayStartUtc, ZONE)(1435);
     expect(m1435.toISOString()).toBe('2024-03-31T22:55:00.000Z');
   });
 
@@ -202,32 +202,29 @@ describe('dateForMinuteOfDay and DST transitions', () => {
     // Local midnight is 00:00 BST = 2024-10-26T23:00:00.000Z.
     const dayStartUtc = new Date('2024-10-26T23:00:00.000Z');
 
-    const m0 = dateForMinuteOfDay(dayStartUtc, 0, ZONE);
+    const m0 = createMinuteToUtcResolver(dayStartUtc, ZONE)(0);
     expect(m0.toISOString()).toBe('2024-10-26T23:00:00.000Z');
 
     // Local 02:00 (m=120): after the switch to GMT (UTC+0), 02:00 GMT = 02:00 UTC
-    const m120 = dateForMinuteOfDay(dayStartUtc, 120, ZONE);
+    const m120 = createMinuteToUtcResolver(dayStartUtc, ZONE)(120);
     expect(m120.toISOString()).toBe('2024-10-27T02:00:00.000Z');
 
     // Local 12:00 (m=720): 12:00 GMT = 12:00 UTC
-    const m720 = dateForMinuteOfDay(dayStartUtc, 720, ZONE);
+    const m720 = createMinuteToUtcResolver(dayStartUtc, ZONE)(720);
     expect(m720.toISOString()).toBe('2024-10-27T12:00:00.000Z');
 
     // Local 23:55 (m=1435): 23:55 GMT = 23:55 UTC (does not omit the 23:00 hour)
-    const m1435 = dateForMinuteOfDay(dayStartUtc, 1435, ZONE);
+    const m1435 = createMinuteToUtcResolver(dayStartUtc, ZONE)(1435);
     expect(m1435.toISOString()).toBe('2024-10-27T23:55:00.000Z');
   });
 
-  it('evaluates sun position at local wall-clock minute on a DST transition day', () => {
-    // London 2024-03-31 spring forward: solar noon in London is ~13:04 BST (12:04 UTC).
-    const dayStartUtc = new Date('2024-03-31T00:00:00.000Z');
-
-    // At m=780 (13:00 local wall clock), sun is near peak elevation.
-    const pos13 = sunPositionAtMinute(LONDON, dayStartUtc, 780, ZONE);
-    expect(pos13).not.toBeNull();
-    // At midnight local (m=0), sun is below horizon.
-    const pos0 = sunPositionAtMinute(LONDON, dayStartUtc, 0, ZONE);
-    expect(pos0).toBeNull();
+  it('places the sun at the exact instant', () => {
+    const SVALBARD = { lat: 78.2, lng: 15.6 };
+    const first = sunPositionAt(SVALBARD, new Date('2026-06-21T23:30:00Z'));
+    const second = sunPositionAt(SVALBARD, new Date('2026-06-22T00:30:00Z'));
+    expect(first).not.toBeNull();
+    expect(second).not.toEqual(first);
+    expect(sunPositionAt(LONDON, new Date('2026-06-21T00:00:00Z'))).toBeNull();
   });
 
   it('builds samples across a DST transition day', () => {

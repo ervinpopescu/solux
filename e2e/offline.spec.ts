@@ -7,7 +7,7 @@ function seedPrefs() {
   if (!localStorage.getItem('solux:prefs:v1')) {
     localStorage.setItem(
       'solux:prefs:v1',
-      JSON.stringify({ pin: { lat: 51.5074, lng: -0.1278 }, date: '2024-06-21' }),
+      JSON.stringify({ pin: { lat: 51.5074, lng: -0.1278 }, date: '2099-06-21' }),
     );
   }
 }
@@ -71,12 +71,14 @@ test.describe('without the service worker', () => {
     await page.addInitScript(seedPrefs);
     await page.goto('/solux/');
     await expect(page.getByText(/Adjusted for/)).toBeAttached();
+    // The date is in the open sheet.
+    await page.getByRole('button', { name: 'Expand panel' }).click();
     // Record every painted frame that shows the new date.
     await page.evaluate(() => {
       const w = window as unknown as { frames_: string[] };
       w.frames_ = [];
       const record = () => {
-        const drawer = document.querySelector('section[aria-label^="Solar times"]')!;
+        const drawer = document.querySelector('aside[aria-label^="Solar times"]')!;
         const text = drawer.textContent ?? '';
         if (text.includes('2024-12-21'))
           w.frames_.push(drawer.querySelector('button')!.textContent!);
@@ -85,7 +87,7 @@ test.describe('without the service worker', () => {
       record();
     });
     await page.getByLabel('Date').fill('2024-12-21');
-    await expect(page.getByRole('button', { name: 'Expand panel' })).toHaveText(/☀ 08:/);
+    await expect(page.getByRole('button', { name: 'Collapse panel' })).toHaveText(/☀ 08:/);
     const frames = await page.evaluate(() => (window as unknown as { frames_: string[] }).frames_);
     expect(frames.filter((f) => !f.startsWith('☀ 08:'))).toEqual([]);
   });

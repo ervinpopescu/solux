@@ -30,7 +30,7 @@ import type { LatLng, SolarTimes } from '../../types';
 import {
   buildArcSamples,
   buildArcMarkers,
-  sunPositionAtMinute,
+  sunPositionAt,
   PHASE_COLORS,
   type ArcPhase,
   type ArcMarkerKind,
@@ -54,7 +54,7 @@ function arcScaleForZoom(zoom: number): number {
 
 export interface SunPathLayerHandle {
   customLayer: CustomLayerInterface;
-  setTimeMinutes: (minutes: number) => void;
+  setTime: (when: Date) => void;
 }
 
 // ── Shaders ────────────────────────────────────────────────────────────────
@@ -190,7 +190,7 @@ export function createSunPathLayer(
   }
 
   // Sun-position disc: a single quad (6 verts) whose centre is updated by
-  // setTimeMinutes. Corners are fixed; only the position floats change.
+  // setTime. Corners are fixed; only the position floats change.
   const sphereQuad = buildQuadBuffer([0, 0, 0]);
   let sphereVisible = false;
 
@@ -429,8 +429,8 @@ export function createSunPathLayer(
   return {
     customLayer,
 
-    setTimeMinutes(minutes: number) {
-      const pos = sunPositionAtMinute(pin, dayStartUtc, minutes);
+    setTime(when: Date) {
+      const pos = sunPositionAt(pin, when);
       if (pos && gl && sphereBuf) {
         // Rewrite the position floats of all 6 corner vertices (local metres).
         for (let i = 0; i < 6; i++) {

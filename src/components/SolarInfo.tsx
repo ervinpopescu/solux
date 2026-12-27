@@ -2,10 +2,8 @@
 // SolarInfo
 // ==============================================================================
 //
-// The actual content block of times. Identical content is shown in all four
-// display modes (card, drawer, panel, popup) so this component is the single
-// source of truth for layout, copy, and — critically — the *timezone
-// disclosure* that tells the user whose clock the displayed times refer to.
+// The list of times, with the *timezone disclosure* that tells the user whose
+// clock the displayed times refer to.
 //
 // Why the disclosure matters: a photographer in San Francisco planning a
 // shoot in Reykjavik should never have to wonder whether "06:42" is shown in
@@ -19,14 +17,28 @@
 //     are NOT converted to your local clock."
 //   - Per-row `title` tooltips re-state the zone for hover-reassurance.
 
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import type { LatLng, SolarTimes, TimeWindow } from '../types';
-import { browserZone, formatOffsetInZone, formatTimeInZone } from '../util/zoneDate';
-import { isoDateToNoonUtc } from '../solar/calc';
+import {
+  addDays,
+  browserZone,
+  formatOffsetInZone,
+  formatTimeInZone,
+  isoDateInZone,
+  minutesInZone,
+} from '../util/zoneDate';
+import { computeSolarTimes, isoDateToNoonUtc } from '../solar/calc';
+import { toneAt } from '../solar/dayPhases';
+import { PHASE_LABELS, phaseSentence, phaseStatus } from '../solar/phases';
 import { UTC_FALLBACK } from '../timezone/lookup';
-import { tallestObstruction } from '../buildings/tallest';
 import type { HorizonState } from '../hooks/useHorizon';
 import styles from './SolarInfo.module.css';
+
+// Needed only after the building data arrives. Without a catch, a failed chunk
+// unmounts the app.
+const BuildingsSummary = lazy(() =>
+  import('./BuildingsSummary').catch(() => ({ default: () => <></> })),
+);
 
 type SolarInfoProps = {
   times: SolarTimes | null;
@@ -41,15 +53,15 @@ type SolarInfoProps = {
   latLng: LatLng | null;
   /** ISO `yyyy-mm-dd`. */
   date: string;
+  /** The selected instant. */
+  at: Date | null;
+  /** True when `at` is the present time, so the panel can say "Now". */
+  isNow: boolean;
+  /** Called when the user taps a phase. */
+  onSelectInstant: (when: Date) => void;
   /** Building-aware horizon state from `useHorizon`. */
   horizon?: HorizonState;
 };
-
-/** Compass octant label for an azimuth angle. */
-function compassOctant(deg: number): string {
-  const labels = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  return labels[Math.round((deg % 360) / 45) % 8];
-}
 
 // Pretty-print a number with a fixed sign of digits. Lat/lng → 4 decimals
 // (≈11 m), which is plenty for a user-readable label without taking up too
@@ -102,8 +114,15 @@ function pickWindow(
   return { value: eff, adjusted: differs, blocked: false };
 }
 
+type WindowKey = {
+  [K in keyof SolarTimes]: SolarTimes[K] extends TimeWindow | null ? K : never;
+}[keyof SolarTimes];
+type InstantKey = Exclude<keyof SolarTimes, WindowKey>;
+
 type RowMeta = {
+  key: keyof SolarTimes;
   label: string;
+  state?: 'current' | 'next';
   value: string;
   dot?: 'gold' | 'blue' | 'dark' | 'bright';
   missing?: boolean;
@@ -111,6 +130,8 @@ type RowMeta = {
   blocked?: boolean;
   deltaLabel?: string;
   geomDisplay?: string; // for tooltip
+  /** Where a tap on the row goes. Absent when it is not on the shown day. */
+  goTo?: Date;
 };
 
 export default function SolarInfo({
@@ -119,6 +140,9 @@ export default function SolarInfo({
   zone,
   latLng,
   date,
+  at,
+  isNow,
+  onSelectInstant,
   horizon,
 }: SolarInfoProps) {
   // The reference instant we use for "what is the UTC offset for this zone
@@ -126,6 +150,14 @@ export default function SolarInfo({
   // the correct offset even when the user picks a date on the other side of
   // a DST transition.
   const anchor = useMemo(() => (date ? isoDateToNoonUtc(date) : new Date()), [date]);
+
+  const nearby = useMemo(
+    () =>
+      latLng && date
+        ? [-1, 1].map((d) => computeSolarTimes(latLng, isoDateToNoonUtc(addDays(date, d))))
+        : [],
+    [latLng, date],
+  );
 
   const offsetLabel = useMemo(() => formatOffsetInZone(anchor, zone), [anchor, zone]);
 
@@ -146,114 +178,113 @@ export default function SolarInfo({
   }
 
   const fallback = zone === UTC_FALLBACK;
-  const labelMissing = (v: string) => v === '—';
+
+  const shown = effective ?? times;
+  const status = at && phaseStatus([shown], at);
+  const sentence =
+    at &&
+    phaseSentence({
+      shown,
+      geometric: times,
+      nearby,
+      light: toneAt(latLng, at),
+      at,
+      prefix: isNow ? 'Now' : `At ${formatTimeInZone(at, zone)}`,
+    });
+
+  function rowState(key: keyof SolarTimes): RowMeta['state'] {
+    if (status?.current === key) return 'current';
+    return status?.next?.key === key ? 'next' : undefined;
+  }
+
+  // After midnight, a clock time would go to the wrong day.
+  function onShownDay(when: Date | null | undefined): Date | undefined {
+    return when && isoDateInZone(when, zone) === date ? when : undefined;
+  }
 
   // Build a row for a single-instant phase, picking the effective value when
   // present and remembering whether it differs from geometric (for tooltip).
-  function instantRow(
-    label: string,
-    geom: Date | null,
-    eff: Date | null | undefined,
-    dot: RowMeta['dot'],
-  ): RowMeta {
-    const picked = pickInstant(geom, eff);
+  function instantRow(key: InstantKey, dot: RowMeta['dot']): RowMeta {
+    const geom = times![key];
+    const picked = pickInstant(geom, effective?.[key]);
     let deltaLabel: string | undefined;
     if (picked.adjusted && !picked.blocked && geom && picked.value) {
       const diffMin = Math.round((picked.value.getTime() - geom.getTime()) / 60_000);
       if (diffMin !== 0) deltaLabel = `${diffMin > 0 ? '+' : ''}${diffMin}m`;
     }
     return {
-      label,
+      key,
+      label: PHASE_LABELS[key],
+      state: rowState(key),
       value: picked.blocked ? 'blocked' : fmtTime(picked.value, zone),
       dot,
       adjusted: picked.adjusted,
       blocked: picked.blocked,
+      missing: !picked.blocked && !picked.value,
       deltaLabel,
       geomDisplay: picked.adjusted ? fmtTime(geom, zone) : undefined,
+      goTo: onShownDay(picked.value),
     };
   }
 
-  function windowRow(
-    label: string,
-    geom: TimeWindow | null,
-    eff: TimeWindow | null | undefined,
-    dot: RowMeta['dot'],
-  ): RowMeta {
-    const picked = pickWindow(geom, eff);
+  function windowRow(key: WindowKey, dot: RowMeta['dot']): RowMeta {
+    const geom = times![key];
+    const picked = pickWindow(geom, effective?.[key]);
     return {
-      label,
+      key,
+      label: PHASE_LABELS[key],
+      state: rowState(key),
       value: picked.blocked ? 'blocked' : fmtWindow(picked.value, zone),
       dot,
       adjusted: picked.adjusted,
       blocked: picked.blocked,
+      missing: !picked.blocked && !picked.value,
       geomDisplay: picked.adjusted ? fmtWindow(geom, zone) : undefined,
+      goTo: onShownDay(picked.value?.start),
     };
   }
 
   // Order rows chronologically through a day so the eye can sweep
   // pre-dawn → morning golden hour → noon → evening golden hour → night.
-  // Twilight rows (civil/nautical/astronomical + blue hour) pass through
-  // `times` directly because `effective` always mirrors them unchanged.
   const rows: Array<{ section: string; items: RowMeta[] }> = [
     {
       section: 'Pre-dawn',
       items: [
-        instantRow('Astronomical dawn', times.astroDawn, effective?.astroDawn, 'dark'),
-        instantRow('Nautical dawn', times.nauticalDawn, effective?.nauticalDawn, 'dark'),
-        instantRow('Civil dawn', times.civilDawn, effective?.civilDawn, 'blue'),
-        windowRow('Blue hour (AM)', times.blueHourMorning, effective?.blueHourMorning, 'blue'),
+        instantRow('astroDawn', 'dark'),
+        instantRow('nauticalDawn', 'dark'),
+        instantRow('civilDawn', 'blue'),
+        windowRow('blueHourMorning', 'blue'),
       ],
     },
     {
       section: 'Morning',
       items: [
-        instantRow('Sunrise', times.sunrise, effective?.sunrise, 'gold'),
-        windowRow(
-          'Golden hour (AM)',
-          times.goldenHourMorning,
-          effective?.goldenHourMorning,
-          'gold',
-        ),
-        windowRow('Soft light (AM)', times.softLightMorning, effective?.softLightMorning, 'bright'),
-        windowRow('Late morning', times.lateMorning, effective?.lateMorning, 'bright'),
+        instantRow('sunrise', 'gold'),
+        windowRow('goldenHourMorning', 'gold'),
+        windowRow('softLightMorning', 'bright'),
+        windowRow('lateMorning', 'bright'),
       ],
     },
-    {
-      section: 'Midday',
-      items: [instantRow('Solar noon', times.solarNoon, effective?.solarNoon, 'bright')],
-    },
+    { section: 'Midday', items: [instantRow('solarNoon', 'bright')] },
     {
       section: 'Evening',
       items: [
-        windowRow('Late afternoon', times.lateAfternoon, effective?.lateAfternoon, 'bright'),
-        windowRow('Soft light (PM)', times.softLightEvening, effective?.softLightEvening, 'bright'),
-        windowRow(
-          'Golden hour (PM)',
-          times.goldenHourEvening,
-          effective?.goldenHourEvening,
-          'gold',
-        ),
-        instantRow('Sunset', times.sunset, effective?.sunset, 'gold'),
+        windowRow('lateAfternoon', 'bright'),
+        windowRow('softLightEvening', 'bright'),
+        windowRow('goldenHourEvening', 'gold'),
+        instantRow('sunset', 'gold'),
       ],
     },
     {
       section: 'Post-sunset',
       items: [
-        windowRow('Blue hour (PM)', times.blueHourEvening, effective?.blueHourEvening, 'blue'),
-        instantRow('Civil dusk', times.civilDusk, effective?.civilDusk, 'blue'),
-        instantRow('Nautical dusk', times.nauticalDusk, effective?.nauticalDusk, 'dark'),
-        instantRow('Astronomical dusk', times.astroDusk, effective?.astroDusk, 'dark'),
+        windowRow('blueHourEvening', 'blue'),
+        instantRow('civilDusk', 'blue'),
+        instantRow('nauticalDusk', 'dark'),
+        instantRow('astroDusk', 'dark'),
       ],
     },
   ];
-
-  // Mark missing values so the UI can dim them and explain. Blocked rows
-  // also render via the "missing" treatment but with their own copy.
-  for (const section of rows) {
-    for (const item of section.items) {
-      if (labelMissing(item.value) && !item.blocked) item.missing = true;
-    }
-  }
 
   const hoverTitle = `Time in ${zone} (${offsetLabel}) — the local clock at this location.`;
 
@@ -293,12 +324,24 @@ export default function SolarInfo({
         {horizon && <BuildingsStatus horizon={horizon} />}
       </header>
 
+      {sentence && (
+        <p className={styles.now} data-testid="phase-now">
+          {sentence}
+        </p>
+      )}
+
       <div className={styles.rows}>
         {rows.map((section) => (
-          <div className={styles.row} key={section.section}>
+          <div key={section.section}>
             <div className={styles.section}>{section.section}</div>
             {section.items.map((item) => (
-              <PhaseRow key={item.label} item={item} hoverTitle={hoverTitle} />
+              <PhaseRow
+                key={item.key}
+                item={item}
+                zone={zone}
+                hoverTitle={hoverTitle}
+                onSelectInstant={onSelectInstant}
+              />
             ))}
           </div>
         ))}
@@ -311,17 +354,20 @@ export default function SolarInfo({
 // PhaseRow
 // ==============================================================================
 //
-// A single phase row. Wraps the value in a button when it has secondary
-// info to reveal (adjusted/blocked geometric time) so the disclosure works
-// on touch as well as via hover.
+// A single phase row. A tap goes to the start of the phase. Rows with more to
+// say (adjusted, blocked, missing) have an info button, so the explanation also
+// works on touch.
 
 type PhaseRowProps = {
   item: RowMeta;
+  zone: string;
   hoverTitle: string;
+  onSelectInstant: (when: Date) => void;
 };
 
-function PhaseRow({ item, hoverTitle }: PhaseRowProps) {
+function PhaseRow({ item, zone, hoverTitle, onSelectInstant }: PhaseRowProps) {
   const [open, setOpen] = useState(false);
+  const { goTo } = item;
 
   const valueClass = [
     styles.value,
@@ -332,48 +378,62 @@ function PhaseRow({ item, hoverTitle }: PhaseRowProps) {
     .filter(Boolean)
     .join(' ');
 
-  // Secondary info: shown inline when the row is "open" (clicked/tapped),
-  // and as the native `title` so hover still works on desktop.
   const detail = item.blocked
-    ? `Sun geometrically at ${item.geomDisplay} — obstructed by nearby buildings or trees`
+    ? `Sun geometrically at ${item.geomDisplay}. Nearby buildings or trees block it.`
     : item.adjusted
-      ? `Geometric: ${item.geomDisplay}`
+      ? `Without buildings and trees: ${item.geomDisplay}`
       : item.missing
         ? 'Sun does not reach this phase here on this date'
         : null;
 
-  const hasDetail = detail !== null;
-  const showDetail = open && hasDetail;
-  const tooltip = detail ?? hoverTitle;
-
-  // Wrap the value as a button only when there's a disclosure to toggle —
-  // this gives us free keyboard focus + ARIA semantics without forcing
-  // every twilight row to be tappable.
-  const valueNode = hasDetail ? (
-    <button
-      type="button"
-      className={`${valueClass} ${styles.valueButton}`}
-      title={tooltip}
-      aria-expanded={open}
-      onClick={() => setOpen((v) => !v)}
-    >
-      {item.value}
-      {item.deltaLabel && <span className={styles.deltaBadge}>{item.deltaLabel}</span>}
-    </button>
-  ) : (
-    <span className={valueClass} title={tooltip}>
-      {item.value}
-    </span>
-  );
-
-  return (
-    <div className={styles.row}>
-      <span className={styles.label} title={hoverTitle}>
+  const content = (
+    <>
+      <span className={styles.label}>
         {item.dot && <span className={`${styles.dot} ${styles[item.dot]}`} />}
         {item.label}
       </span>
-      {valueNode}
-      {showDetail && <span className={styles.detailLine}>{detail}</span>}
+      <span className={valueClass}>
+        {item.value}
+        {item.deltaLabel && <span className={styles.deltaBadge}>{item.deltaLabel}</span>}
+      </span>
+    </>
+  );
+
+  return (
+    <div
+      className={styles.row}
+      data-state={item.state}
+      aria-current={item.state === 'current' ? 'time' : undefined}
+    >
+      {goTo ? (
+        <button
+          type="button"
+          className={styles.go}
+          title={hoverTitle}
+          aria-label={`Go to ${item.label}, ${item.value}`}
+          data-minute={minutesInZone(goTo, zone)}
+          onClick={() => onSelectInstant(goTo)}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={styles.go} title={hoverTitle}>
+          {content}
+        </div>
+      )}
+      {detail && (
+        <button
+          type="button"
+          className={styles.info}
+          title={detail}
+          aria-label={`About ${item.label}`}
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span aria-hidden="true">i</span>
+        </button>
+      )}
+      {open && detail && <span className={styles.detailLine}>{detail}</span>}
     </div>
   );
 }
@@ -388,11 +448,6 @@ function PhaseRow({ item, hoverTitle }: PhaseRowProps) {
 // main list have already been replaced with their effective values.
 
 function BuildingsStatus({ horizon }: { horizon: HorizonState }) {
-  const tallest = useMemo(
-    () => (horizon.profile ? tallestObstruction(horizon.profile) : null),
-    [horizon.profile],
-  );
-
   if (horizon.status === 'idle') return null;
 
   if (horizon.status === 'loading') {
@@ -412,47 +467,9 @@ function BuildingsStatus({ horizon }: { horizon: HorizonState }) {
     );
   }
 
-  // ready
-  const p = horizon.profile!;
-
-  // When the pin is inside a forest polygon, show a specific notice instead of
-  // the generic obstruction summary to disclose that the overhead canopy
-  // cover is not modeled.
-  if (p.insideForest) {
-    return (
-      <div className={styles.buildingsStatus}>
-        Pin is inside a forest — overhead canopy cover is not modeled.
-      </div>
-    );
-  }
-
-  // Build a human-readable obstruction summary.
-  // Plural/singular handled inline to avoid a helper that's used once.
-  const bLabel = p.buildingCount === 1 ? '1 building' : `${p.buildingCount} buildings`;
-  const tLabel = p.treeCount === 1 ? '1 tree' : `${p.treeCount} trees`;
-  let obstructionSummary: string;
-  if (p.buildingCount > 0 && p.treeCount > 0) {
-    obstructionSummary = `${bLabel}, ${tLabel}`;
-  } else if (p.buildingCount > 0) {
-    obstructionSummary = bLabel;
-  } else if (p.treeCount > 0) {
-    obstructionSummary = tLabel;
-  } else {
-    obstructionSummary = 'no nearby obstructions';
-  }
-
   return (
-    <div className={styles.buildingsStatus}>
-      Adjusted for <strong>{obstructionSummary}</strong> ({(p.radiusMeters / 1000).toFixed(0)} km
-      radius)
-      {tallest && (
-        <>
-          {' '}
-          · tallest obstruction <strong>{tallest.altitudeDeg.toFixed(1)}°</strong> to the{' '}
-          <strong>{compassOctant(tallest.azimuthDeg)}</strong>
-        </>
-      )}
-      .
-    </div>
+    <Suspense fallback={null}>
+      <BuildingsSummary profile={horizon.profile!} />
+    </Suspense>
   );
 }

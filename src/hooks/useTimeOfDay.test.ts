@@ -22,7 +22,19 @@ describe('useTimeOfDay', () => {
     act(() => {
       vi.advanceTimersByTime(60_000);
     });
-    expect(result.current).toEqual({ minutes: 931, minuteKey: initialMinuteKey + 1 });
+    expect(result.current).toMatchObject({ minutes: 931, minuteKey: initialMinuteKey + 1 });
+  });
+
+  it('follows the clock in steps of 10 seconds and is never early', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-20T19:26:56Z'));
+    const { result } = renderHook(() => useTimeOfDayReading('Europe/London'));
+    expect(new Date(result.current.now)).toEqual(new Date('2026-06-20T19:26:50Z'));
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+    expect(new Date(result.current.now)).toEqual(new Date('2026-06-20T19:27:00Z'));
+    expect(result.current.minutes).toBe(20 * 60 + 27);
   });
 
   it('recalculates immediately when zone changes', () => {
