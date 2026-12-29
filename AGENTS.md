@@ -90,6 +90,7 @@ src/
     remoteShadowObstructions.ts Overpass obstruction shadow caster conversion
     tileShadowRefresh.ts Camera move and tile load refresh gate
     layers/
+      linkProgram.ts    shared WebGL shader compilation, linking and shader cleanup
       sunPathLayer.ts   WebGL CustomLayerInterface: arc tube + sphere
       shadowLayer.ts    WebGL CustomLayerInterface: stencil ground shadows
   components/

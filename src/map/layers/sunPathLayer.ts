@@ -36,6 +36,7 @@ import {
   type ArcMarkerKind,
 } from '../arcGeometry';
 import { mat4Mul } from '../mat4';
+import { linkProgram } from './linkProgram';
 
 export const SUN_PATH_LAYER_ID = 'sun-path-layer';
 
@@ -99,13 +100,6 @@ const CORNERS = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1];
 
 function hexToRgba(hex: number, a: number): [number, number, number, number] {
   return [((hex >> 16) & 0xff) / 255, ((hex >> 8) & 0xff) / 255, (hex & 0xff) / 255, a];
-}
-
-function compileShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
-  const s = gl.createShader(type)!;
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  return s;
 }
 
 // Expand a flat list of disc centres (xyz triples) into an interleaved quad
@@ -210,8 +204,6 @@ export function createSunPathLayer(
   // ── WebGL state ───────────────────────────────────────────────────────────
 
   let gl: WebGL2RenderingContext;
-  let vertShader: WebGLShader | null = null;
-  let fragShader: WebGLShader | null = null;
   let prog: WebGLProgram | null = null;
   let arcBufs: WebGLBuffer[];
   let sphereBuf: WebGLBuffer;
@@ -250,43 +242,8 @@ export function createSunPathLayer(
       storedMap = map;
       gl = glCtx;
 
-      vertShader = compileShader(gl, gl.VERTEX_SHADER, VERT);
-      fragShader = compileShader(gl, gl.FRAGMENT_SHADER, FRAG);
-      if (!gl.getShaderParameter(vertShader, gl.COMPILE_STATUS)) {
-        console.error('[solux] vertex shader:', gl.getShaderInfoLog(vertShader));
-        gl.deleteShader(vertShader);
-        gl.deleteShader(fragShader);
-        vertShader = null;
-        fragShader = null;
-        return;
-      }
-      if (!gl.getShaderParameter(fragShader, gl.COMPILE_STATUS)) {
-        console.error('[solux] fragment shader:', gl.getShaderInfoLog(fragShader));
-        gl.deleteShader(vertShader);
-        gl.deleteShader(fragShader);
-        vertShader = null;
-        fragShader = null;
-        return;
-      }
-
-      const p = gl.createProgram()!;
-      gl.attachShader(p, vertShader);
-      gl.attachShader(p, fragShader);
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-        console.error('[solux] program link:', gl.getProgramInfoLog(p));
-        gl.deleteProgram(p);
-        gl.deleteShader(vertShader);
-        gl.deleteShader(fragShader);
-        vertShader = null;
-        fragShader = null;
-        return;
-      }
-
-      gl.deleteShader(vertShader);
-      gl.deleteShader(fragShader);
-
-      prog = p;
+      prog = linkProgram(gl, VERT, FRAG);
+      if (!prog) return;
       aPos = gl.getAttribLocation(prog, 'a_pos');
       aCorner = gl.getAttribLocation(prog, 'a_corner');
       uMvp = gl.getUniformLocation(prog, 'u_mvp');
@@ -402,6 +359,9 @@ export function createSunPathLayer(
         });
       }
 
+      // The shadow pass shares the default VAO and may draw after these buffers go away.
+      gl.disableVertexAttribArray(aPos);
+      gl.disableVertexAttribArray(aCorner);
       gl.depthMask(true);
       gl.enable(gl.DEPTH_TEST); // restore for MapLibre's next layer
     },
@@ -411,14 +371,6 @@ export function createSunPathLayer(
       arcBufs?.forEach((b) => gl.deleteBuffer(b));
       if (sphereBuf) gl.deleteBuffer(sphereBuf);
       if (markerBuf) gl.deleteBuffer(markerBuf);
-      if (vertShader) {
-        gl.deleteShader(vertShader);
-        vertShader = null;
-      }
-      if (fragShader) {
-        gl.deleteShader(fragShader);
-        fragShader = null;
-      }
       if (prog) {
         gl.deleteProgram(prog);
         prog = null;
