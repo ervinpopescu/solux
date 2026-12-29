@@ -76,7 +76,7 @@ export function minutesInZone(when: Date, zone: string): number {
 }
 
 /** UTC offset in milliseconds at `when` in `zone` (east of UTC is positive). */
-function offsetMsInZone(when: Date, zone: string): number {
+export function offsetMsInZone(when: Date, zone: string): number {
   const p = getZonedParts(when, zone);
   const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
   const truncatedUtc = Math.floor(when.getTime() / 1000) * 1000;
@@ -108,10 +108,14 @@ export function zonedTimeToUtc(isoDate: string, hour: number, minute: number, zo
   const mo = Number(m[2]);
   const d = Number(m[3]);
   const targetUtcMs = Date.UTC(y, mo - 1, d, hour, minute, 0);
-  const off1 = offsetMsInZone(new Date(targetUtcMs), zone);
-  const guess = targetUtcMs - off1;
-  const off2 = offsetMsInZone(new Date(guess), zone);
-  return new Date(targetUtcMs - off2);
+  return resolveWallTime(targetUtcMs, zone);
+}
+
+/** Resolve local clock fields encoded as UTC. The initial offset selects a side of a clock change. */
+export function resolveWallTime(wallMs: number, zone: string, initialOffsetMs = 0): Date {
+  const offset = offsetMsInZone(new Date(wallMs - initialOffsetMs), zone);
+  const refined = offsetMsInZone(new Date(wallMs - offset), zone);
+  return new Date(wallMs - refined);
 }
 
 /**

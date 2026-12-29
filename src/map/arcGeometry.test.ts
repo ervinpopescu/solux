@@ -205,6 +205,11 @@ describe('createMinuteToUtcResolver and DST transitions', () => {
     const m0 = createMinuteToUtcResolver(dayStartUtc, ZONE)(0);
     expect(m0.toISOString()).toBe('2024-10-26T23:00:00.000Z');
 
+    // The arc uses the first 01:30, while the clock is still on summer time.
+    expect(createMinuteToUtcResolver(dayStartUtc, ZONE)(90).toISOString()).toBe(
+      '2024-10-27T00:30:00.000Z',
+    );
+
     // Local 02:00 (m=120): after the switch to GMT (UTC+0), 02:00 GMT = 02:00 UTC
     const m120 = createMinuteToUtcResolver(dayStartUtc, ZONE)(120);
     expect(m120.toISOString()).toBe('2024-10-27T02:00:00.000Z');

@@ -67,6 +67,14 @@ export type ShadowBuilding = {
   height: number;
 };
 
+/** Shortest signed longitude offset, preserving the sign at exactly 180 degrees. */
+export function longitudeDelta(degrees: number): number {
+  const delta = degrees % 360;
+  if (delta > 180) return delta - 360;
+  if (delta < -180) return delta + 360;
+  return delta === 0 ? 0 : delta;
+}
+
 /**
  * Convert a lng/lat point to local metres (east, south) relative to `pin`,
  * using a local equirectangular approximation. Accurate to well under 0.1% at
@@ -77,10 +85,7 @@ export type ShadowBuilding = {
  */
 export function lngLatToLocalMetres(pin: LatLng, p: LatLng): [number, number] {
   const latRad = (pin.lat * Math.PI) / 180;
-  let dLngDeg = p.lng - pin.lng;
-  while (dLngDeg > 180) dLngDeg -= 360;
-  while (dLngDeg < -180) dLngDeg += 360;
-  const dLng = (dLngDeg * Math.PI) / 180;
+  const dLng = (longitudeDelta(p.lng - pin.lng) * Math.PI) / 180;
   const dLat = ((p.lat - pin.lat) * Math.PI) / 180;
   const east = dLng * Math.cos(latRad) * EARTH_RADIUS_M;
   const south = -dLat * EARTH_RADIUS_M;
