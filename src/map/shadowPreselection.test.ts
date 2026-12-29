@@ -27,7 +27,6 @@ function tree(index: number): Obstruction {
       { lat: PIN.lat + 0.000001, lng },
     ],
     heightMeters: 12,
-    heightFromTag: false,
   };
 }
 
@@ -82,7 +81,6 @@ describe('prepareRemoteShadowCasters', () => {
         { lat: PIN.lat + 0.001, lng: PIN.lng },
       ],
       heightMeters: 18,
-      heightFromTag: false,
       forestArea: true,
     };
     const nonFinite: Obstruction = {
@@ -93,7 +91,6 @@ describe('prepareRemoteShadowCasters', () => {
         { lat: PIN.lat + 0.001, lng: PIN.lng },
       ],
       heightMeters: 12,
-      heightFromTag: false,
     };
     const degenerate: Obstruction = {
       kind: 'building',
@@ -103,7 +100,6 @@ describe('prepareRemoteShadowCasters', () => {
         { lat: PIN.lat, lng: PIN.lng },
       ],
       heightMeters: 10,
-      heightFromTag: false,
     };
 
     expect(prepareRemoteShadowCasters(PIN, [forest, nonFinite, degenerate])).toEqual([]);
@@ -132,7 +128,6 @@ describe('prepareRemoteShadowCasters', () => {
         { lat: 0.002, lng: 179.998 },
       ],
       heightMeters: 15,
-      heightFromTag: true,
     };
     // Footprint completely across the antimeridian (~220m from pin)
     const acrossDateline: Obstruction = {
@@ -144,7 +139,6 @@ describe('prepareRemoteShadowCasters', () => {
         { lat: 0.002, lng: -179.999 },
       ],
       heightMeters: 10,
-      heightFromTag: false,
     };
     // Obstruction 5 km away on the same side of the dateline
     const furtherAway: Obstruction = {
@@ -156,7 +150,6 @@ describe('prepareRemoteShadowCasters', () => {
         { lat: 0.001, lng: 179.95 },
       ],
       heightMeters: 15,
-      heightFromTag: true,
     };
 
     const rankStraddling = obstructionRank(pin, { obstruction: straddling, index: 0 });

@@ -30,7 +30,6 @@ describe('parseObstructions', () => {
     expect(obs).toHaveLength(1);
     expect(obs[0].kind).toBe('building');
     expect(obs[0].heightMeters).toBe(12);
-    expect(obs[0].heightFromTag).toBe(true);
     expect(obs[0].geometry).toEqual([
       { lat: 1, lng: 2 },
       { lat: 1, lng: 3 },
@@ -295,7 +294,6 @@ describe('parseObstructions — tree features', () => {
     expect(obs).toHaveLength(1);
     expect(obs[0].kind).toBe('tree');
     expect(obs[0].heightMeters).toBe(15);
-    expect(obs[0].heightFromTag).toBe(true);
     // Canopy is synthesized: 8 vertices around the trunk point.
     expect(obs[0].geometry).toHaveLength(8);
   });
@@ -318,9 +316,7 @@ describe('parseObstructions — tree features', () => {
       ],
     });
     expect(obs[0].heightMeters).toBe(20); // oak
-    expect(obs[0].heightFromTag).toBe(true);
     expect(obs[1].heightMeters).toBe(25); // pine
-    expect(obs[1].heightFromTag).toBe(true);
   });
 
   it('falls back to 12 m for a node with no height or species', () => {
@@ -329,7 +325,6 @@ describe('parseObstructions — tree features', () => {
     });
     expect(obs).toHaveLength(1);
     expect(obs[0].heightMeters).toBe(12);
-    expect(obs[0].heightFromTag).toBe(false);
   });
 
   it('synthesizes a canopy polygon using crown_diameter when present', () => {
@@ -377,7 +372,6 @@ describe('parseObstructions — tree features', () => {
     expect(obs).toHaveLength(1);
     expect(obs[0].kind).toBe('tree');
     expect(obs[0].heightMeters).toBe(18); // wooded-area fallback
-    expect(obs[0].heightFromTag).toBe(false);
     expect(obs[0].geometry).toHaveLength(3);
   });
 
@@ -397,7 +391,6 @@ describe('parseObstructions — tree features', () => {
     });
     expect(obs[0].kind).toBe('tree');
     expect(obs[0].heightMeters).toBe(25);
-    expect(obs[0].heightFromTag).toBe(true);
   });
 
   it('parses mixed buildings and trees in one response', () => {
