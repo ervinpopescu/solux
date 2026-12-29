@@ -1,5 +1,5 @@
 import type { LatLng, Obstruction } from '../types';
-import { lngLatToLocalMetres, prepareShadowBuilding } from './shadowGeometry';
+import { lngLatToLocalMetres, longitudeDelta, prepareShadowBuilding } from './shadowGeometry';
 import { selectNearestBounded, type RankedItem } from './shadowPreselection';
 import { shadowBuildingGeometryKey, type ShadowCaster } from './shadowRenderBudget';
 
@@ -8,13 +8,6 @@ export const MAX_REMOTE_TREE_CASTERS_TO_PREPARE = 5_000;
 export const MAX_REMOTE_SHADOW_RING_POINTS = 512;
 
 type IndexedObstruction = { obstruction: Obstruction; index: number };
-
-function unwrapLongitude(lng: number, referenceLng: number): number {
-  let delta = (lng - referenceLng) % 360;
-  if (delta > 180) delta -= 360;
-  else if (delta < -180) delta += 360;
-  return referenceLng + delta;
-}
 
 function canonicalLongitude(lng: number): number {
   let normalized = (lng + 180) % 360;
@@ -39,7 +32,7 @@ export function obstructionRank(
   for (const point of obstruction.geometry) {
     if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return null;
     lat += point.lat;
-    unwrappedLngSum += unwrapLongitude(point.lng, pin.lng);
+    unwrappedLngSum += pin.lng + longitudeDelta(point.lng - pin.lng);
   }
   lat /= obstruction.geometry.length;
   const avgUnwrappedLng = unwrappedLngSum / obstruction.geometry.length;

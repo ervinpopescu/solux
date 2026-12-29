@@ -59,13 +59,7 @@ function isSunVisible(pin: LatLng, when: Date, profile: HorizonProfile): boolean
   return upperLimbRad > obstructionAtSunAzimuth(profile, suncalcAzimuthRad);
 }
 
-/**
- * Bisect between two times `vis` (visible) and `inv` (invisible) to find the
- * transition to <REFINE_PRECISION_MS. Order of arguments matters: `vis` is a
- * known-visible instant, `inv` is known-invisible. Returns the instant where
- * the transition occurs (the LATER of the visible/invisible pair after
- * convergence).
- */
+/** Bisect the transition, keeping the visible endpoint on either side of the day. */
 function refine(pin: LatLng, vis: number, inv: number, profile: HorizonProfile): Date {
   let lo = vis;
   let hi = inv;
@@ -74,67 +68,27 @@ function refine(pin: LatLng, vis: number, inv: number, profile: HorizonProfile):
     if (isSunVisible(pin, new Date(mid), profile)) lo = mid;
     else hi = mid;
   }
-  // Return the first invisible-side instant for sunset, first visible-side
-  // for sunrise. Both make sense as "the moment of transition"; we return
-  // `lo` (the last-known-visible boundary), which is the most consumer-
-  // friendly answer for both events: "sun is still visible at this time".
   return new Date(lo);
 }
 
-/**
- * Find the first instant within the scan window when the sun becomes
- * visible. Returns `null` if no transition occurs (perpetual obstruction
- * within the window — e.g. a deep urban canyon to the east).
- */
-function findEffectiveSunrise(
+/** Find the first transition in the requested direction within the scan window. */
+function findTransition(
   pin: LatLng,
-  geometricSunrise: Date | null,
+  geometric: Date | null,
   profile: HorizonProfile,
+  event: 'sunrise' | 'sunset',
 ): Date | null {
-  if (!geometricSunrise) return null;
-
-  const t0 = geometricSunrise.getTime() - SCAN_HALF_WINDOW_MIN * 60_000;
-  const t1 = geometricSunrise.getTime() + SCAN_HALF_WINDOW_MIN * 60_000;
-
-  let prevVisible = isSunVisible(pin, new Date(t0), profile);
-  let prevT = t0;
-  for (let t = t0 + STEP_MS; t <= t1; t += STEP_MS) {
+  if (!geometric) return null;
+  const start = geometric.getTime() - SCAN_HALF_WINDOW_MIN * 60_000;
+  const end = geometric.getTime() + SCAN_HALF_WINDOW_MIN * 60_000;
+  const rising = event === 'sunrise';
+  let wasVisible = isSunVisible(pin, new Date(start), profile);
+  for (let t = start + STEP_MS; t <= end; t += STEP_MS) {
     const visible = isSunVisible(pin, new Date(t), profile);
-    if (!prevVisible && visible) {
-      // Transition found between prevT and t. Note arg order: `vis` should
-      // be the visible instant, `inv` the invisible. Refine reverses lo/hi.
-      return refine(pin, t, prevT, profile);
+    if (visible !== wasVisible && visible === rising) {
+      return visible ? refine(pin, t, t - STEP_MS, profile) : refine(pin, t - STEP_MS, t, profile);
     }
-    prevVisible = visible;
-    prevT = t;
-  }
-  return null;
-}
-
-/**
- * Find the last instant within the scan window when the sun is visible.
- * Returns `null` if the sun never becomes visible inside the window.
- */
-function findEffectiveSunset(
-  pin: LatLng,
-  geometricSunset: Date | null,
-  profile: HorizonProfile,
-): Date | null {
-  if (!geometricSunset) return null;
-
-  const t0 = geometricSunset.getTime() - SCAN_HALF_WINDOW_MIN * 60_000;
-  const t1 = geometricSunset.getTime() + SCAN_HALF_WINDOW_MIN * 60_000;
-
-  let prevVisible = isSunVisible(pin, new Date(t0), profile);
-  let prevT = t0;
-  for (let t = t0 + STEP_MS; t <= t1; t += STEP_MS) {
-    const visible = isSunVisible(pin, new Date(t), profile);
-    if (prevVisible && !visible) {
-      // Transition from visible → invisible between prevT and t.
-      return refine(pin, prevT, t, profile);
-    }
-    prevVisible = visible;
-    prevT = t;
+    wasVisible = visible;
   }
   return null;
 }
@@ -242,8 +196,8 @@ export function applyHorizonToSolarTimes(
 ): SolarTimes {
   return {
     // --- visibility transitions (can shift well outside the geometric event)
-    sunrise: findEffectiveSunrise(pin, times.sunrise, profile),
-    sunset: findEffectiveSunset(pin, times.sunset, profile),
+    sunrise: findTransition(pin, times.sunrise, profile, 'sunrise'),
+    sunset: findTransition(pin, times.sunset, profile, 'sunset'),
 
     // --- sun-direct point and window phases (clip to geometric window)
     solarNoon: effectiveInstant(pin, times.solarNoon, profile),

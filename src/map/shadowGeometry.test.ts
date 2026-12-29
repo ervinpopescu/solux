@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   lngLatToLocalMetres,
+  longitudeDelta,
   sunShadowOffsetPerMetre,
   prepareShadowBuilding,
   buildStaticShadowMesh,
@@ -12,6 +13,10 @@ import {
 import type { LatLng } from '../types';
 
 const PIN: LatLng = { lat: 44.4268, lng: 26.1025 };
+
+it('returns positive zero for a full turn west', () => {
+  expect(longitudeDelta(-360)).toBe(0);
+});
 
 describe('lngLatToLocalMetres', () => {
   it('maps a point due east to +east, ~0 south', () => {
