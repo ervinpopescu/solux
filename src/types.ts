@@ -84,8 +84,6 @@ export type Obstruction = {
   geometry: LatLng[];
   /** Effective height in metres above ground. Derived from OSM height/levels tags. */
   heightMeters: number;
-  /** True when height came from an OSM tag or species lookup; false for bare fallback defaults. */
-  heightFromTag: boolean;
   /**
    * True for `natural=wood` / `landuse=forest` area ways. Used by the horizon
    * builder to detect when the pin is inside the polygon for UI disclosure.

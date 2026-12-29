@@ -12,9 +12,7 @@
 // also free and CORS-enabled, which keeps Solux a pure frontend app.
 //
 // Limitations we accept on purpose:
-//   - Many OSM buildings lack any height info. We default conservatively
-//     (see `FALLBACK_HEIGHT_METRES`) and flag whether the height was a tag or
-//     a fallback so the UI can be honest about uncertainty.
+//   - Skip buildings without a usable height or level count.
 //   - Only `way` features with `building=*` are queried for buildings.
 //     Relations (multi-polygon buildings — usually large complexes) are
 //     intentionally skipped; they're rare and would complicate the polygon
@@ -165,24 +163,21 @@ const SPECIES_HEIGHT_M: ReadonlyMap<string, number> = new Map([
   ['larix', 25], // larch
 ]);
 
-function deriveTreeHeight(
-  tags: Record<string, string>,
-  featureKind: 'node' | 'way',
-): { value: number; fromTag: boolean } {
+function deriveTreeHeight(tags: Record<string, string>, featureKind: 'node' | 'way'): number {
   const rawHeight = tags.height;
   if (rawHeight) {
     const v = parseFloat(rawHeight);
-    if (Number.isFinite(v) && v > 0) return { value: v, fromTag: true };
+    if (Number.isFinite(v) && v > 0) return v;
   }
 
   const speciesRaw = tags.species ?? tags.taxon;
   if (speciesRaw) {
     const genus = speciesRaw.trim().split(/\s+/)[0].toLowerCase();
     const h = SPECIES_HEIGHT_M.get(genus);
-    if (h !== undefined) return { value: h, fromTag: true };
+    if (h !== undefined) return h;
   }
 
-  return { value: featureKind === 'node' ? 12 : 18, fromTag: false };
+  return featureKind === 'node' ? 12 : 18;
 }
 
 /**
@@ -235,13 +230,12 @@ export function parseObstructions(raw: unknown): Obstruction[] {
       // ── Building way ────────────────────────────────────────────────────
       const pts = parseGeometry(el.geometry);
       if (!pts) continue;
-      const h = deriveHeight(tags);
-      if (h === null) continue;
+      const heightMeters = deriveHeight(tags);
+      if (heightMeters === null) continue;
       obstructions.push({
         kind: 'building',
         geometry: pts,
-        heightMeters: h.value,
-        heightFromTag: h.fromTag,
+        heightMeters,
       });
     } else if (el.type === 'node' && tags['natural'] === 'tree') {
       // ── Single tree node ─────────────────────────────────────────────────
@@ -253,20 +247,20 @@ export function parseObstructions(raw: unknown): Obstruction[] {
       ) {
         continue;
       }
-      const h = deriveTreeHeight(tags, 'node');
+      const heightMeters = deriveTreeHeight(tags, 'node');
       const crownDiam = parseFloat(tags['crown_diameter'] ?? '');
-      const radiusM = Number.isFinite(crownDiam) && crownDiam > 0 ? crownDiam / 2 : h.value * 0.25;
+      const radiusM =
+        Number.isFinite(crownDiam) && crownDiam > 0 ? crownDiam / 2 : heightMeters * 0.25;
       obstructions.push({
         kind: 'tree',
         geometry: synthesizeCanopy(el.lat, el.lon, radiusM),
-        heightMeters: h.value,
-        heightFromTag: h.fromTag,
+        heightMeters,
       });
     } else if (el.type === 'way' && (tags['natural'] === 'wood' || tags['landuse'] === 'forest')) {
       // ── Wooded area way ──────────────────────────────────────────────────
       const rawPts = parseGeometry(el.geometry);
       if (!rawPts) continue;
-      const h = deriveTreeHeight(tags, 'way');
+      const heightMeters = deriveTreeHeight(tags, 'way');
 
       let pts = rawPts;
       // Mitigation: large forest polygons can contain thousands of vertices,
@@ -286,8 +280,7 @@ export function parseObstructions(raw: unknown): Obstruction[] {
       obstructions.push({
         kind: 'tree',
         geometry: pts,
-        heightMeters: h.value,
-        heightFromTag: h.fromTag,
+        heightMeters,
         forestArea: true,
       });
     }
@@ -295,33 +288,26 @@ export function parseObstructions(raw: unknown): Obstruction[] {
   return obstructions;
 }
 
-const FALLBACK_HEIGHT_METRES: number | null = null;
-
 /**
  * Compute the height for a building from its tags, preferring an explicit
  * `height` value and falling back to `building:levels * METRES_PER_LEVEL`.
  *
  * Returns `null` when neither tag is present (untagged buildings are skipped).
  */
-function deriveHeight(
-  tags: Record<string, string>,
-): { value: number; fromTag: true } | { value: number; fromTag: false } | null {
+function deriveHeight(tags: Record<string, string>): number | null {
   // Prefer explicit height. Tag values can include units, e.g. "12 m".
   const rawHeight = tags.height ?? tags['building:height'];
   if (rawHeight) {
     const v = parseFloat(rawHeight);
-    if (Number.isFinite(v) && v > 0) return { value: v, fromTag: true };
+    if (Number.isFinite(v) && v > 0) return v;
   }
 
   // Fall back to building:levels × meters-per-level.
   const rawLevels = tags['building:levels'];
   if (rawLevels) {
     const n = parseFloat(rawLevels);
-    if (Number.isFinite(n) && n > 0) return { value: n * METRES_PER_LEVEL, fromTag: true };
+    if (Number.isFinite(n) && n > 0) return n * METRES_PER_LEVEL;
   }
 
-  if (FALLBACK_HEIGHT_METRES !== null) {
-    return { value: FALLBACK_HEIGHT_METRES, fromTag: false };
-  }
   return null;
 }

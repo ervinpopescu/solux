@@ -30,8 +30,3 @@ export function useTimeOfDayReading(zone: string): TimeOfDayReading {
 
   return { minutes, minuteKey, now };
 }
-
-/** Returns minutes since midnight (0-1439) in `zone`. */
-export function useTimeOfDay(zone: string): number {
-  return useTimeOfDayReading(zone).minutes;
-}
