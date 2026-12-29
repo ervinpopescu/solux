@@ -38,6 +38,7 @@ import {
   type ShadowBuilding,
 } from '../shadowGeometry';
 import { mat4Mul } from '../mat4';
+import { linkProgram } from './linkProgram';
 
 export const SHADOW_LAYER_ID = 'building-shadow-layer';
 
@@ -101,53 +102,6 @@ const SHADOW_MAX_ALPHA = 0.7;
 const NIGHT_COLOR: [number, number, number] = [0.015, 0.025, 0.06];
 const NIGHT_MAX_ALPHA = 0.82;
 
-function compileShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
-  const s = gl.createShader(type);
-  if (!s) return null;
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    console.error('[solux] shadow shader:', gl.getShaderInfoLog(s));
-    gl.deleteShader(s);
-    return null;
-  }
-  return s;
-}
-
-interface LinkedProgram {
-  program: WebGLProgram;
-  shaders: [WebGLShader, WebGLShader];
-}
-
-function linkProgram(gl: WebGL2RenderingContext, vsrc: string, fsrc: string): LinkedProgram | null {
-  const vs = compileShader(gl, gl.VERTEX_SHADER, vsrc);
-  const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsrc);
-  if (!vs || !fs) {
-    if (vs) gl.deleteShader(vs);
-    if (fs) gl.deleteShader(fs);
-    return null;
-  }
-
-  const p = gl.createProgram();
-  if (!p) {
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    return null;
-  }
-
-  gl.attachShader(p, vs);
-  gl.attachShader(p, fs);
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-    console.error('[solux] shadow program link:', gl.getProgramInfoLog(p));
-    gl.deleteProgram(p);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    return null;
-  }
-  return { program: p, shaders: [vs, fs] };
-}
-
 // ── Factory ──────────────────────────────────────────────────────────────────
 
 export function createShadowLayer(
@@ -176,9 +130,7 @@ export function createShadowLayer(
   // ── WebGL objects ─────────────────────────────────────────────────────────
   let gl: WebGL2RenderingContext | null = null;
   let maskProg: WebGLProgram | null = null;
-  let maskShaders: [WebGLShader, WebGLShader] | null = null;
   let washProg: WebGLProgram | null = null;
-  let washShaders: [WebGLShader, WebGLShader] | null = null;
   let meshBuf: WebGLBuffer | null = null;
   let fsBuf: WebGLBuffer | null = null;
   let aPos = -1;
@@ -214,26 +166,14 @@ export function createShadowLayer(
       storedMap = map;
       gl = glCtx;
 
-      const mask = linkProgram(gl, MASK_VERT, MASK_FRAG);
-      const wash = linkProgram(gl, WASH_VERT, WASH_FRAG);
-      if (!mask || !wash) {
-        if (mask) {
-          gl.deleteShader(mask.shaders[0]);
-          gl.deleteShader(mask.shaders[1]);
-          gl.deleteProgram(mask.program);
-        }
-        if (wash) {
-          gl.deleteShader(wash.shaders[0]);
-          gl.deleteShader(wash.shaders[1]);
-          gl.deleteProgram(wash.program);
-        }
+      maskProg = linkProgram(gl, MASK_VERT, MASK_FRAG);
+      if (!maskProg) return;
+      washProg = linkProgram(gl, WASH_VERT, WASH_FRAG);
+      if (!washProg) {
+        gl.deleteProgram(maskProg);
+        maskProg = null;
         return;
       }
-
-      maskProg = mask.program;
-      maskShaders = mask.shaders;
-      washProg = wash.program;
-      washShaders = wash.shaders;
 
       aPos = gl.getAttribLocation(maskProg, 'a_pos');
       uMvp = gl.getUniformLocation(maskProg, 'u_mvp');
@@ -286,6 +226,7 @@ export function createShadowLayer(
         gl.enableVertexAttribArray(aPos);
         gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
+        gl.disableVertexAttribArray(aPos);
         onShadowDraw?.(vertexCount);
 
         // Pass 2: wash — one translucent tint over the stencilled pixels.
@@ -308,6 +249,7 @@ export function createShadowLayer(
         gl.enableVertexAttribArray(aClip);
         gl.vertexAttribPointer(aClip, 2, gl.FLOAT, false, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.disableVertexAttribArray(aClip);
 
         gl.disable(gl.STENCIL_TEST);
       }
@@ -329,6 +271,7 @@ export function createShadowLayer(
         gl.enableVertexAttribArray(aClip);
         gl.vertexAttribPointer(aClip, 2, gl.FLOAT, false, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.disableVertexAttribArray(aClip);
       }
 
       // Restore state MapLibre's subsequent layers expect.
@@ -346,19 +289,9 @@ export function createShadowLayer(
         gl.deleteBuffer(fsBuf);
         fsBuf = null;
       }
-      if (maskShaders) {
-        gl.deleteShader(maskShaders[0]);
-        gl.deleteShader(maskShaders[1]);
-        maskShaders = null;
-      }
       if (maskProg) {
         gl.deleteProgram(maskProg);
         maskProg = null;
-      }
-      if (washShaders) {
-        gl.deleteShader(washShaders[0]);
-        gl.deleteShader(washShaders[1]);
-        washShaders = null;
       }
       if (washProg) {
         gl.deleteProgram(washProg);
