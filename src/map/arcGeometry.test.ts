@@ -8,6 +8,8 @@ import {
   createMinuteToUtcResolver,
 } from './arcGeometry';
 import type { SolarTimes } from '../types';
+import { ianaZoneFor } from '../timezone/lookup';
+import { instantAtMinute } from '../util/zoneDate';
 
 // ── sunToThreeXYZ ──────────────────────────────────────────────────────────
 // SunCalc azimuth convention: 0 = south, -PI/2 = east, PI/2 = west, ±PI = north.
@@ -221,6 +223,32 @@ describe('createMinuteToUtcResolver and DST transitions', () => {
     // Local 23:55 (m=1435): 23:55 GMT = 23:55 UTC (does not omit the 23:00 hour)
     const m1435 = createMinuteToUtcResolver(dayStartUtc, ZONE)(1435);
     expect(m1435.toISOString()).toBe('2024-10-27T23:55:00.000Z');
+  });
+
+  it.each([
+    ['a normal day', 30.0444, 31.2357, '2024-04-25'],
+    ['a day that starts at 01:00 in Cairo', 30.0444, 31.2357, '2024-04-26'],
+    ['a day that starts at 01:00 in Santiago', -33.4489, -70.6693, '2024-09-08'],
+    ['a change forward at 02:00', 40.7128, -74.006, '2024-03-10'],
+    ['a change back at 02:00', 40.7128, -74.006, '2024-11-03'],
+    ['a change forward at 03:00', 44.43, 26.1, '2024-03-31'],
+    ['a change back at 04:00', 44.43, 26.1, '2024-10-27'],
+  ])('samples the sun at the shown clock time on %s', (_, lat, lng, date) => {
+    const pin = { lat, lng };
+    const zone = ianaZoneFor(pin);
+    const samples = buildArcSamples(pin, instantAtMinute(date, 0, zone), TIMES);
+    expect(samples.map((s) => s.minuteOfDay)).toContain(720);
+    for (const { minuteOfDay, xM, yM, zM } of samples) {
+      const expected = sunPositionAt(pin, instantAtMinute(date, minuteOfDay, zone));
+      expect([minuteOfDay, [xM, yM, zM]]).toEqual([minuteOfDay, expected]);
+    }
+  });
+
+  it('keeps skipped minutes on a day that starts at 01:00', () => {
+    const resolve = createMinuteToUtcResolver(new Date('2024-04-25T22:00:00Z'), 'Africa/Cairo');
+    expect(resolve(0).toISOString()).toBe('2024-04-25T22:00:00.000Z');
+    expect(resolve(60).toISOString()).toBe('2024-04-25T22:00:00.000Z');
+    expect(resolve(720).toISOString()).toBe('2024-04-26T09:00:00.000Z');
   });
 
   it('places the sun at the exact instant', () => {

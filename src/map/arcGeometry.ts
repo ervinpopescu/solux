@@ -103,7 +103,8 @@ export function classifyPhase(t: Date, times: SolarTimes): ArcPhase {
 
 /**
  * Creates a resolver mapping local wall-clock minuteOfDay to UTC Date instants,
- * short-circuiting to linear minute offsets on days without DST transitions.
+ * short-circuiting to linear minute offsets on days that start at 00:00 and have
+ * no DST transitions.
  */
 export function createMinuteToUtcResolver(
   dayStartUtc: Date,
@@ -114,9 +115,11 @@ export function createMinuteToUtcResolver(
   if (!timeZone || timeZone === 'UTC') return linear;
   try {
     const offset = offsetMsInZone(dayStartUtc, timeZone);
-    if (offset === offsetMsInZone(new Date(start + 25 * 3600_000), timeZone)) return linear;
-    // Anchor repeated minutes to the offset at the start of the arc's day.
     const midnight = Date.parse(isoDateInZone(dayStartUtc, timeZone));
+    const startsAtMidnight = midnight - offset === start;
+    const laterOffset = offsetMsInZone(new Date(start + 25 * 3600_000), timeZone);
+    if (startsAtMidnight && offset === laterOffset) return linear;
+    // Anchor repeated minutes to the offset at the start of the arc's day.
     return (minute) => resolveWallTime(midnight + minute * 60_000, timeZone, offset);
   } catch {
     return linear;

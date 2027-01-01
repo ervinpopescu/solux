@@ -138,6 +138,10 @@ describe('zonedTimeToUtc at a DST change on midnight', () => {
     expect(zonedTimeToUtc('2025-10-26', 0, 0, 'Atlantic/Azores').toISOString()).toBe(
       '2025-10-26T00:00:00.000Z',
     );
+    // West of UTC too: Santiago skips 00:00.
+    expect(zonedTimeToUtc('2024-09-08', 0, 0, 'America/Santiago').toISOString()).toBe(
+      '2024-09-08T04:00:00.000Z',
+    );
   });
 });
 

@@ -111,11 +111,17 @@ export function zonedTimeToUtc(isoDate: string, hour: number, minute: number, zo
   return resolveWallTime(targetUtcMs, zone);
 }
 
-/** Resolve local clock fields encoded as UTC. The initial offset selects a side of a clock change. */
+/**
+ * Resolve local clock fields encoded as UTC. The initial offset selects one of
+ * two equal clock times. A time that clocks skip moves forward by the gap, so a
+ * skipped midnight stays on its own day.
+ */
 export function resolveWallTime(wallMs: number, zone: string, initialOffsetMs = 0): Date {
   const offset = offsetMsInZone(new Date(wallMs - initialOffsetMs), zone);
   const refined = offsetMsInZone(new Date(wallMs - offset), zone);
-  return new Date(wallMs - refined);
+  const when = new Date(wallMs - refined);
+  if (offset === refined || offsetMsInZone(when, zone) === refined) return when;
+  return new Date(wallMs - Math.min(offset, refined));
 }
 
 /**
