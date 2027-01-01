@@ -43,6 +43,7 @@ const DELIM = /[:/?#@]/;
 
 export type FoundLink = { url: URL | null };
 
+/** Parses one whitespace-free token as a URL if it is a link, or `null`. */
 function parseLinkToken(token: string): FoundLink | null {
   const clean = token.replace(/^[<("'[]+|[>)"'\],.;!?]+$/g, '');
   if (!clean) return null;
@@ -78,11 +79,6 @@ function parseLinkToken(token: string): FoundLink | null {
   }
 
   return null;
-}
-
-/** Parses one whitespace-free token as a URL if it is a link, or `null`. */
-export function parseLink(token: string): URL | null {
-  return parseLinkToken(token)?.url ?? null;
 }
 
 /**

@@ -28,7 +28,7 @@ import { buildHorizonProfile } from '../buildings/horizon';
 
 const DEFAULT_RADIUS_M = 1000;
 
-export type HorizonStatus = 'idle' | 'loading' | 'ready' | 'error';
+type HorizonStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export type HorizonState = {
   status: HorizonStatus;

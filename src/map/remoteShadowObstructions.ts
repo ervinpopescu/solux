@@ -3,7 +3,7 @@ import { lngLatToLocalMetres, longitudeDelta, prepareShadowBuilding } from './sh
 import { selectNearestBounded, type RankedItem } from './shadowPreselection';
 import { shadowBuildingGeometryKey, type ShadowCaster } from './shadowRenderBudget';
 
-export const MAX_REMOTE_BUILDING_CASTERS_TO_PREPARE = 4_000;
+const MAX_REMOTE_BUILDING_CASTERS_TO_PREPARE = 4_000;
 export const MAX_REMOTE_TREE_CASTERS_TO_PREPARE = 5_000;
 export const MAX_REMOTE_SHADOW_RING_POINTS = 512;
 
