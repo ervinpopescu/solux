@@ -21,6 +21,11 @@ function makeProfile(overrides: Partial<HorizonProfile> = {}): HorizonProfile {
   };
 }
 
+/** The JSON form of a valid cache entry, for tests that break one field. */
+function storedProfile(overrides: Record<string, unknown> = {}) {
+  return { ...makeProfile(), bucketsRad: new Array(360).fill(0), ...overrides };
+}
+
 const PIN = { lat: 51.5074, lng: -0.1278 };
 
 describe('gridCell', () => {
@@ -111,16 +116,7 @@ describe('saveProfile / loadProfile', () => {
     const key = `solux:horizon:v5:${cell.lat.toFixed(3)},${cell.lng.toFixed(3)},1000`;
     window.localStorage.setItem(
       key,
-      JSON.stringify({
-        bucketsRad: [0, 1, 2], // wrong length
-        buildingCount: 1,
-        treeCount: 0,
-        insideForest: false,
-        radiusMeters: 1000,
-        centerLat: 51.505,
-        centerLng: -0.13,
-        fetchedAt: Date.now(),
-      }),
+      JSON.stringify(storedProfile({ bucketsRad: [0, 1, 2] /* wrong length */ })),
     );
     expect(loadProfile(PIN, 1000)).toBeNull();
   });
@@ -128,15 +124,7 @@ describe('saveProfile / loadProfile', () => {
   it('returns null when fetchedAt is not a valid finite timestamp or is in the future', () => {
     const cell = gridCell(PIN);
     const key = `solux:horizon:v5:${cell.lat.toFixed(3)},${cell.lng.toFixed(3)},1000`;
-    const base = {
-      bucketsRad: new Array(360).fill(0),
-      buildingCount: 1,
-      treeCount: 0,
-      insideForest: false,
-      radiusMeters: 1000,
-      centerLat: 51.505,
-      centerLng: -0.13,
-    };
+    const base = storedProfile();
 
     window.localStorage.setItem(key, JSON.stringify({ ...base, fetchedAt: 'not-a-date' }));
     expect(loadProfile(PIN, 1000)).toBeNull();
@@ -154,16 +142,7 @@ describe('saveProfile / loadProfile', () => {
   it('returns null when metadata fields are non-numeric or out of range', () => {
     const cell = gridCell(PIN);
     const key = `solux:horizon:v5:${cell.lat.toFixed(3)},${cell.lng.toFixed(3)},1000`;
-    const valid = {
-      bucketsRad: new Array(360).fill(0),
-      buildingCount: 10,
-      treeCount: 5,
-      insideForest: false,
-      radiusMeters: 1000,
-      centerLat: 51.505,
-      centerLng: -0.13,
-      fetchedAt: Date.now(),
-    };
+    const valid = storedProfile();
 
     // Invalid buildingCount
     window.localStorage.setItem(key, JSON.stringify({ ...valid, buildingCount: -1 }));
@@ -196,35 +175,11 @@ describe('saveProfile / loadProfile', () => {
     const badBuckets: unknown[] = new Array(360).fill(0);
     badBuckets[45] = 'not-a-number';
 
-    window.localStorage.setItem(
-      key,
-      JSON.stringify({
-        bucketsRad: badBuckets,
-        buildingCount: 1,
-        treeCount: 0,
-        insideForest: false,
-        radiusMeters: 1000,
-        centerLat: 51.505,
-        centerLng: -0.13,
-        fetchedAt: Date.now(),
-      }),
-    );
+    window.localStorage.setItem(key, JSON.stringify(storedProfile({ bucketsRad: badBuckets })));
     expect(loadProfile(PIN, 1000)).toBeNull();
 
     badBuckets[45] = null;
-    window.localStorage.setItem(
-      key,
-      JSON.stringify({
-        bucketsRad: badBuckets,
-        buildingCount: 1,
-        treeCount: 0,
-        insideForest: false,
-        radiusMeters: 1000,
-        centerLat: 51.505,
-        centerLng: -0.13,
-        fetchedAt: Date.now(),
-      }),
-    );
+    window.localStorage.setItem(key, JSON.stringify(storedProfile({ bucketsRad: badBuckets })));
     expect(loadProfile(PIN, 1000)).toBeNull();
   });
 
