@@ -55,8 +55,7 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait',
         icons: [
-          // Since we don't have explicit PWA icons, we will just declare standard ones
-          // to be generated or placed in public/ later.
+          // These files are in public/.
           {
             src: 'pwa-192x192.png',
             sizes: '192x192',
