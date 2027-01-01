@@ -4,7 +4,7 @@ import { selectNearestBounded, type RankedItem } from './shadowPreselection';
 import { shadowBuildingGeometryKey, type ShadowCaster } from './shadowRenderBudget';
 
 export const MAX_TILE_SHADOW_PARTS_TO_PREPARE = 4_000;
-export const MAX_TILE_SHADOW_RING_POINTS = 512;
+const MAX_TILE_SHADOW_RING_POINTS = 512;
 
 type TilePolygonGeometry = {
   type: 'Polygon';

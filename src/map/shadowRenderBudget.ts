@@ -1,6 +1,6 @@
 import type { ShadowBuilding } from './shadowGeometry';
 
-export type ShadowCasterKind = 'building' | 'tree';
+type ShadowCasterKind = 'building' | 'tree';
 
 export type ShadowCaster = {
   building: ShadowBuilding;
@@ -20,8 +20,8 @@ export type ShadowCaster = {
  * a dense park from creating an unbounded monolithic WebGL buffer.
  */
 export const MAX_SHADOW_MESH_VERTICES = 360_000;
-export const FLOATS_PER_SHADOW_VERTEX = 3;
-export const BYTES_PER_FLOAT = 4;
+const FLOATS_PER_SHADOW_VERTEX = 3;
+const BYTES_PER_FLOAT = 4;
 export const MAX_SHADOW_MESH_BYTES =
   MAX_SHADOW_MESH_VERTICES * FLOATS_PER_SHADOW_VERTEX * BYTES_PER_FLOAT;
 

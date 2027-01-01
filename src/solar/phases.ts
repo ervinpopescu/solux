@@ -1,7 +1,7 @@
 import type { SolarTimes, TimeWindow } from '../types';
 import type { Tone } from './dayPhases';
 
-export type PhaseKey = Exclude<keyof SolarTimes, 'solarNoon'>;
+type PhaseKey = Exclude<keyof SolarTimes, 'solarNoon'>;
 
 export type PhaseStatus = {
   /** The light window that contains the time. */
